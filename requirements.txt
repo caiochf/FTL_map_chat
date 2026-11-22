@@ -1,0 +1,10 @@
+folium>=0.20.0
+geopandas>=1.0.0
+google-genai>=3.6.1
+pandas>=2.2.0
+pyarrow>=16.0.0
+python-dotenv>=1.0.0
+shapely>=2.0.0
+streamlit>=1.45.0
+streamlit-folium>=0.25.0
+
