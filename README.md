@@ -13,8 +13,14 @@ Gemini para uma conversa encadeada.
 - identificação dos municípios paulistas que intersectam a região;
 - classificação da pergunta com `gemini-3.1-flash-lite`;
 - filtros sobre Infosiga, SSP e notícias;
-- conversa encadeada com `gemini-3.5-flash-lite`;
+- conversa encadeada com `gemini-3.5-flash-lite`, exibida em streaming;
+- visualização automática dos resultados no mapa;
+- mapa de calor, pontos e distribuição por município;
+- botões de plot sempre visíveis, além dos filtros visuais locais;
+- ferramentas para o Gemini consultar os DataFrames completos e alterar o mapa;
+- contador de tokens retornado pela própria API;
 - mapa à esquerda, parâmetros no superior direito e chat no inferior direito;
+- interface responsiva de monitoramento em tempo real baseada em `design.md`;
 - reinicialização completa da sessão.
 
 ## Estrutura
@@ -24,7 +30,8 @@ rag-mapa-gemini/
 ├── main.py                    # Inicializador e interface Streamlit
 ├── rag_mapa/
 │   ├── __init__.py
-│   └── filters.py             # Filtros equivalentes aos do notebook
+│   ├── filters.py             # Filtros equivalentes aos do notebook
+│   └── map_visuals.py         # Camadas e filtros locais de visualização
 ├── data/
 │   ├── municipios_sp.parquet
 │   ├── infosiga.parquet
@@ -34,6 +41,7 @@ rag-mapa-gemini/
 │   └── README.md
 ├── .env.example
 ├── .gitignore
+├── design.md                  # Direção visual da interface
 ├── pyproject.toml
 ├── requirements.txt
 ├── uv.lock
@@ -120,8 +128,13 @@ terminal.
 4. Infosiga usa `gpd.sjoin(..., predicate="within")`.
 5. SSP e notícias usam correspondência direta com `NM_MUN`.
 6. As fontes são filtradas pelos anos selecionados e pelo tópico.
-7. Os três DataFrames são serializados integralmente para o contexto.
-8. As próximas mensagens usam `previous_interaction_id` para manter o chat.
+7. Os DataFrames completos ficam locais; o Gemini recebe totais, agrupamentos e
+   registros representativos no primeiro contexto.
+8. A resposta é renderizada conforme os tokens são recebidos do Gemini.
+9. O histórico recente e uma memória compacta mantêm a continuidade do chat.
+10. Nas mensagens seguintes, o agente pode consultar os DataFrames completos
+    sob demanda antes de responder, evitando perda de informação.
+11. Pedidos de visualização também podem acionar a função do mapa.
 
 ## Dados
 
@@ -138,10 +151,11 @@ O ponto de extensão está marcado em `main.py`:
 # INSERIR FUNÇÕES AQUI
 ```
 
-Funções futuras devem modificar apenas
+As funções de visualização modificam apenas
 `st.session_state.visualizacao_mapa`. Os DataFrames originais ficam preservados
 em `st.session_state.dados_filtrados`, evitando que uma mudança de visualização
-altere o recorte usado na conversa.
+altere o recorte usado na conversa. O ponto indicado também pode receber novas
+declarações de ferramentas no futuro.
 
 ## Publicação no GitHub
 

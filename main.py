@@ -38,6 +38,7 @@ def _launch_streamlit() -> int:
 
 def _run_app() -> None:
     import json
+    from collections.abc import Iterator
     from typing import Any
 
     import folium
@@ -51,6 +52,14 @@ def _run_app() -> None:
     from streamlit_folium import st_folium
 
     from rag_mapa.filters import filtrar_infosiga, filtrar_noticias, filtrar_ssp
+    from rag_mapa.map_visuals import (
+        adicionar_visualizacao,
+        atualizar_configuracao,
+        configuracao_padrao,
+        filtrar_visualizacao,
+        opcoes_visualizacao,
+        resumo_visualizacao,
+    )
 
     load_dotenv(BASE_DIR / ".env")
     model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -58,39 +67,159 @@ def _run_app() -> None:
 
     st.set_page_config(
         page_title="Atlas SP | RAG geoespacial",
-        page_icon="🗺️",
+        page_icon=":material/monitoring:",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
     st.markdown(
         """
         <style>
-        :root { --ink:#102a2b; --muted:#607879; --accent:#e2633c; --sea:#0c6663; }
-        .stApp { background:linear-gradient(145deg,#f5f8f5 0%,#eef4f1 52%,#f8f6ef 100%); }
-        .block-container { max-width:1540px; padding:1.15rem 2rem 2rem; }
-        h1,h2,h3,h4 { color:var(--ink); letter-spacing:-.025em; }
-        p,label,.stMarkdown { color:var(--ink); font-size:1rem; }
-        .topbar { display:flex; align-items:baseline; gap:1rem; margin-bottom:.2rem; }
-        .topbar h1 { margin:0; font-size:2.15rem; }
-        .topbar span { color:var(--muted); font-size:1rem; }
-        .section-kicker { color:var(--sea); text-transform:uppercase; letter-spacing:.13em;
-                          font-size:.78rem; font-weight:800; margin-bottom:.1rem; }
-        .selection-ok { background:#e3f2ed; border-left:4px solid #17806f; padding:.68rem .85rem;
-                        border-radius:10px; color:#174e47; margin:.35rem 0 .7rem; }
-        .selection-wait { background:#fff4e8; border-left:4px solid var(--accent); padding:.68rem .85rem;
-                          border-radius:10px; color:#6b3d2c; margin:.35rem 0 .7rem; }
-        .context-pill { display:inline-block; padding:.3rem .62rem; border-radius:999px;
-                        background:#e0ece9; color:#174e47; font-size:.86rem; margin:0 .25rem .3rem 0; }
-        div[data-testid="stVerticalBlockBorderWrapper"] { background:rgba(255,255,255,.68);
-            border-color:rgba(16,42,43,.12); border-radius:18px; }
-        div[data-testid="stMetric"] { background:rgba(255,255,255,.78); border:1px solid rgba(16,42,43,.1);
-                                      border-radius:13px; padding:.5rem .7rem; }
-        div.stButton > button[kind="primary"] { background:var(--accent); border-color:var(--accent); }
-        div.stButton > button { border-radius:11px; min-height:2.65rem; font-weight:700; }
-        div[data-testid="stChatMessage"] { background:rgba(255,255,255,.76); border:1px solid rgba(16,42,43,.08);
-                                           border-radius:15px; padding:.3rem .55rem; }
-        iframe { border-radius:16px; }
-        @media (max-width:900px) { .block-container { padding:1rem; } .topbar { display:block; } }
+        :root {
+            --monitor-bg:#f4f6f8;
+            --monitor-surface:#ffffff;
+            --monitor-surface-muted:#f8fafb;
+            --monitor-text:#17202b;
+            --monitor-muted:#687585;
+            --monitor-border:#dce2e8;
+            --monitor-border-strong:#c7d0da;
+            --monitor-red:#dc3e42;
+            --monitor-red-soft:#fff1f1;
+            --monitor-orange:#d98218;
+            --monitor-orange-dark:#b9680d;
+            --monitor-orange-soft:#fff6e8;
+            --monitor-green:#22a957;
+            --monitor-green-soft:#ecf9f1;
+        }
+        @keyframes monitor-enter {
+            from { opacity:0; transform:translateY(16px); }
+            to { opacity:1; transform:translateY(0); }
+        }
+        @keyframes status-blink {
+            0%,100% { opacity:1; transform:scale(1); }
+            50% { opacity:.45; transform:scale(.82); }
+        }
+        html,body,.stApp,button,input,textarea,select {
+            font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif !important;
+        }
+        .material-symbols-rounded, span[data-testid="stIconMaterial"] {
+            font-family:"Material Symbols Rounded" !important;
+        }
+        .stApp {
+            color:var(--monitor-text);
+            background:
+                linear-gradient(180deg,#eef2f5 0,#f4f6f8 190px,#f4f6f8 100%);
+        }
+        .block-container { max-width:1280px; padding:1rem 1.5rem 2rem; }
+        header[data-testid="stHeader"] { background:rgba(244,246,248,.92); border-bottom:1px solid rgba(220,226,232,.8); }
+        [data-testid="stSidebar"] { background:var(--monitor-surface); border-right:1px solid var(--monitor-border); }
+        [data-testid="stSidebarCollapsedControl"] button,
+        [data-testid="stSidebarCollapseButton"] button,
+        button[kind="header"] {
+            color:var(--monitor-text) !important; background:var(--monitor-surface) !important;
+            border:1px solid var(--monitor-border-strong) !important;
+        }
+        [data-testid="stSidebarCollapsedControl"] svg,
+        [data-testid="stSidebarCollapseButton"] svg,
+        button[kind="header"] svg { fill:currentColor !important; stroke:currentColor !important; }
+        h1,h2,h3,h4 { color:var(--monitor-text) !important; letter-spacing:-.025em; }
+        h1 { font-size:2.25rem !important; font-weight:700 !important; }
+        p,label,.stMarkdown,span { color:var(--monitor-text); }
+        small,[data-testid="stCaptionContainer"] { color:var(--monitor-muted) !important; }
+        code { font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace !important; }
+        .topbar { display:flex; align-items:center; gap:.85rem; min-height:3.2rem; margin-bottom:.45rem; }
+        .topbar h1 { margin:0; font-size:2.25rem; font-weight:700; letter-spacing:-.035em; }
+        .topbar .product-description { color:var(--monitor-muted); font-size:.9rem; }
+        .topbar .system-status {
+            display:inline-flex; align-items:center; gap:.45rem; margin-left:auto;
+            color:#167c3d; background:var(--monitor-green-soft); border:1px solid #bce8cb;
+            border-radius:999px; padding:.32rem .62rem; font-size:.75rem; font-weight:600;
+            letter-spacing:.025em; white-space:nowrap;
+        }
+        .topbar .system-status::before {
+            content:""; width:.48rem; height:.48rem; border-radius:50%; background:var(--monitor-green);
+            animation:status-blink 1.8s ease-in-out infinite;
+        }
+        .topbar .system-status--offline { color:#9d282c; background:var(--monitor-red-soft); border-color:#f1b8ba; }
+        .topbar .system-status--offline::before { background:var(--monitor-red); animation:none; }
+        .section-kicker { color:var(--monitor-muted); text-transform:uppercase; letter-spacing:.075em;
+                          font-size:.75rem; font-weight:600; margin-bottom:.1rem; }
+        .selection-ok,.selection-wait {
+            background:var(--monitor-green-soft); border:1px solid #bce8cb; border-left:4px solid var(--monitor-green);
+            padding:.65rem .8rem; border-radius:8px; color:#165f34; margin:.35rem 0 .7rem;
+        }
+        .selection-wait { background:var(--monitor-orange-soft); border-color:#f2d49c;
+                          border-left-color:var(--monitor-orange); color:#75460b; }
+        .context-pill { display:inline-block; padding:.28rem .58rem; border-radius:999px;
+                        border:1px solid var(--monitor-border-strong); background:var(--monitor-surface-muted);
+                        color:#394655; font-size:.8rem; font-weight:500; margin:0 .22rem .3rem 0; }
+        .token-counter { margin:.55rem 0 .2rem; padding:.48rem .62rem; border-radius:8px;
+                         color:#394655; background:#f1f4f7; border:1px solid var(--monitor-border);
+                         font-size:.78rem; line-height:1.45; }
+        .token-counter strong { color:var(--monitor-text); }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background:var(--monitor-surface); border:1px solid var(--monitor-border); border-radius:8px;
+            box-shadow:0 2px 12px rgba(23,32,43,.06); animation:monitor-enter 480ms ease-out both;
+        }
+        div[data-testid="stMetric"] { background:var(--monitor-surface-muted); border:1px solid var(--monitor-border);
+                                      border-radius:8px; padding:.48rem .65rem; }
+        [data-testid="stMetricValue"] { color:var(--monitor-text) !important; font-family:"JetBrains Mono","SFMono-Regular",Consolas,monospace !important; }
+        [data-testid="stMetricLabel"] { color:var(--monitor-muted) !important; font-size:.75rem !important; }
+        div.stButton > button { border-radius:8px; min-height:2.65rem; font-weight:600;
+                                color:#445161; background:var(--monitor-surface);
+                                border:1.5px solid var(--monitor-border-strong); transition:transform .2s ease,box-shadow .2s ease,background .2s ease; }
+        div.stButton > button:hover { color:var(--monitor-text); background:#f7f9fa;
+                                      border-color:#aeb9c5; transform:translateY(-1px) scale(1.01);
+                                      box-shadow:0 5px 14px rgba(23,32,43,.1); }
+        div.stButton > button:active { transform:translateY(1px); }
+        div.stButton > button[kind="primary"] { color:#fff; background:var(--monitor-orange);
+                                                border-color:var(--monitor-orange); }
+        div.stButton > button[kind="primary"]:hover { color:#fff; background:var(--monitor-orange-dark);
+                                                       border-color:var(--monitor-orange-dark); }
+        .st-key-reiniciar_app button { color:var(--monitor-red) !important; border-color:#e6a5a7 !important; }
+        .st-key-reiniciar_app button:hover { color:#fff !important; background:var(--monitor-red) !important;
+                                             border-color:var(--monitor-red) !important; }
+        div[data-testid="stChatMessage"] { background:var(--monitor-surface-muted); border:1px solid var(--monitor-border);
+                                           border-radius:8px; padding:.35rem .65rem; }
+        div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
+            border-left:3px solid var(--monitor-green);
+        }
+        div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+            border-left:3px solid var(--monitor-orange); background:var(--monitor-orange-soft);
+        }
+        [data-testid="stChatInput"], [data-testid="stTextArea"] textarea, [data-baseweb="input"] > div {
+            color:var(--monitor-text) !important; background:var(--monitor-surface) !important;
+            border-color:var(--monitor-border-strong) !important; border-radius:8px !important;
+        }
+        [data-testid="stTextArea"] textarea:focus { border-color:var(--monitor-orange) !important;
+                                                     box-shadow:0 0 0 2px rgba(217,130,24,.2) !important; }
+        [data-baseweb="select"] > div,
+        [data-baseweb="select"] span,
+        [data-baseweb="tag"] { color:var(--monitor-text) !important; }
+        [data-baseweb="popover"], [role="listbox"], [role="option"] {
+            color:var(--monitor-text) !important; background:var(--monitor-surface) !important;
+        }
+        button:disabled { color:#687585 !important; background:#e9edf1 !important; opacity:1 !important; }
+        [data-testid="stExpander"] summary, [data-testid="stExpander"] summary svg {
+            color:var(--monitor-text) !important; fill:currentColor !important;
+        }
+        [data-testid="stChatInput"] button { color:var(--monitor-text) !important; }
+        textarea::placeholder, input::placeholder { color:#8995a3 !important; opacity:1; }
+        a { color:#a95e08 !important; }
+        [data-testid="stStatusWidget"] { border-color:var(--monitor-border) !important; background:var(--monitor-surface-muted); }
+        [data-testid="stAlert"] { color:var(--monitor-text); background:var(--monitor-surface); border:1px solid var(--monitor-border); }
+        [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) { background:var(--monitor-red-soft); border-color:#f1b8ba; }
+        input[type="checkbox"] { accent-color:var(--monitor-orange); }
+        iframe { border:1px solid var(--monitor-border); border-radius:8px; box-shadow:0 2px 12px rgba(23,32,43,.08); }
+        hr { border-color:var(--monitor-border) !important; }
+        @media (max-width:768px) {
+            .block-container { padding:1rem; }
+            .topbar { align-items:flex-start; flex-wrap:wrap; }
+            .topbar .product-description { width:100%; order:3; }
+            .topbar .system-status { margin-left:0; }
+        }
+        @media (prefers-reduced-motion:reduce) {
+            *,*::before,*::after { animation:none !important; transition:none !important; }
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -107,27 +236,67 @@ def _run_app() -> None:
         tabela = pd.read_csv(DATA_DIR / "taxonomia.csv")
         return tabela["topico"].dropna().astype(str).tolist()
 
+    @st.cache_data(show_spinner=False)
+    def carregar_limite_sp() -> Any:
+        return carregar_municipios_sp().geometry.union_all().simplify(0.01)
+
+    @st.cache_data(show_spinner=False)
+    def filtrar_dados_cache(
+        municipios_nomes: tuple[str, ...],
+        topico: str,
+        anos: tuple[int, ...],
+    ) -> tuple[gpd.GeoDataFrame, pd.DataFrame, pd.DataFrame]:
+        municipios = carregar_municipios_sp()
+        municipios = municipios[municipios["NM_MUN"].isin(municipios_nomes)].copy()
+        return filtrar_dados(municipios, topico, list(anos))
+
     def client_gemini(api_key: str) -> genai.Client:
         return genai.Client(api_key=api_key)
 
-    def classificar_topico(client: genai.Client, pergunta: str) -> str:
+    def uso_vazio() -> dict[str, int]:
+        return {"entrada": 0, "saida": 0, "raciocinio": 0, "ferramentas": 0, "total": 0}
+
+    def extrair_uso(usage: Any) -> dict[str, int]:
+        if usage is None:
+            return uso_vazio()
+        return {
+            "entrada": int(getattr(usage, "total_input_tokens", 0) or 0),
+            "saida": int(getattr(usage, "total_output_tokens", 0) or 0),
+            "raciocinio": int(getattr(usage, "total_thought_tokens", 0) or 0),
+            "ferramentas": int(getattr(usage, "total_tool_use_tokens", 0) or 0),
+            "total": int(getattr(usage, "total_tokens", 0) or 0),
+        }
+
+    def somar_uso(*usos: dict[str, int]) -> dict[str, int]:
+        total = uso_vazio()
+        for uso in usos:
+            for chave in total:
+                total[chave] += int(uso.get(chave, 0) or 0)
+        return total
+
+    def classificar_topico(
+        client: genai.Client,
+        pergunta: str,
+    ) -> tuple[str, dict[str, int]]:
         """Mesma classificacao por taxonomia usada no notebook."""
         topicos = carregar_topicos()
-        entrada = f"""De acordo com {pergunta}, responde apenas qual a classificação de acordo com a taxonomia.
+        entrada = f"""De acordo com {pergunta}, responda apenas qual a classificação de acordo com a taxonomia.
 Essa é a taxonomia
 {topicos}
 """
         interaction = client.interactions.create(
             model=classifier_model,
             input=entrada,
+            store=False,
+            generation_config={"max_output_tokens": 32, "thinking_level": "minimal"},
         )
         texto = (interaction.output_text or "").strip().strip("`\"'")
         if texto in topicos:
-            return texto
+            return texto, extrair_uso(interaction.usage)
         texto_maiusculo = texto.upper()
         for topico in topicos:
             if topico in texto_maiusculo:
-                return topico
+                return topico, extrair_uso(interaction.usage)
         raise ValueError(f"Classificação não reconhecida: {texto or 'resposta vazia'}")
 
     def selecionar_municipios(regiao_geojson: dict[str, Any]) -> gpd.GeoDataFrame:
@@ -172,65 +341,628 @@ Essa é a taxonomia
         ssp: pd.DataFrame,
         noticias: pd.DataFrame,
     ) -> str:
-        """Serializa as tres fontes como no notebook, sem resumir ou reclassificar."""
-        infosiga_sem_geometria = pd.DataFrame(infosiga.drop(columns="geometry", errors="ignore"))
-        infosiga_texto = infosiga_sem_geometria.to_json(
-            orient="records",
-            date_format="iso",
-            force_ascii=False,
-        )
-        ssp_texto = ssp.to_json(orient="records", force_ascii=False).strip()
-        noticias_texto = noticias.to_json(orient="records", force_ascii=False).strip()
-        return f"{infosiga_texto}\n{ssp_texto}\n{noticias_texto}"
+        """Gera agregados compactos; os registros completos permanecem locais."""
 
-    def criar_interacao(
+        def contagens(serie: pd.Series, limite: int = 30) -> dict[str, int]:
+            if serie.empty:
+                return {}
+            valores = serie.dropna().astype(str).value_counts().head(limite)
+            return {str(chave): int(valor) for chave, valor in valores.items()}
+
+        datas_infosiga = pd.to_datetime(
+            infosiga.get("data_sinistro", pd.Series(dtype=str)),
+            errors="coerce",
+            dayfirst=True,
+        )
+        quantidade_ssp = pd.to_numeric(
+            ssp.get("quantidade", pd.Series(dtype=float)), errors="coerce"
+        ).fillna(0)
+        ssp_aux = ssp.assign(_quantidade=quantidade_ssp)
+        noticias_recentes: list[dict[str, Any]] = []
+        if not noticias.empty:
+            colunas = [
+                "data_publicacao",
+                "titulo",
+                "fonte",
+                "municipios_sp_relacionados",
+                "resumo",
+                "link",
+            ]
+            recentes = noticias.sort_values("data_publicacao", ascending=False).head(12)
+            for registro in recentes[colunas].fillna("").to_dict(orient="records"):
+                registro["resumo"] = str(registro["resumo"])[:320]
+                noticias_recentes.append(registro)
+
+        contexto = {
+            "infosiga": {
+                "eventos": len(infosiga),
+                "por_ano": contagens(datas_infosiga.dt.year.dropna().astype(int)),
+                "por_turno": contagens(infosiga.get("turno", pd.Series(dtype=str))),
+                "por_dia_semana": contagens(
+                    infosiga.get("dia_da_semana", pd.Series(dtype=str))
+                ),
+                "por_tipo_via": contagens(infosiga.get("tipo_via", pd.Series(dtype=str))),
+                "por_tipo_sinistro": contagens(
+                    infosiga.get("tp_sinistro_primario", pd.Series(dtype=str))
+                ),
+                "gravidades": {
+                    nome: int(
+                        pd.to_numeric(
+                            infosiga.get(f"qtd_gravidade_{nome}", pd.Series(dtype=float)),
+                            errors="coerce",
+                        ).fillna(0).sum()
+                    )
+                    for nome in ("fatal", "grave", "leve", "ileso")
+                },
+            },
+            "ssp": {
+                "linhas_agregadas": len(ssp),
+                "ocorrencias": int(quantidade_ssp.sum()),
+                "por_ano": {
+                    str(chave): int(valor)
+                    for chave, valor in ssp_aux.groupby("ANO")["_quantidade"].sum().items()
+                }
+                if not ssp.empty
+                else {},
+                "por_mes": {
+                    str(chave): int(valor)
+                    for chave, valor in ssp_aux.groupby("MES")["_quantidade"].sum().items()
+                }
+                if not ssp.empty
+                else {},
+                "por_municipio": {
+                    str(chave): int(valor)
+                    for chave, valor in ssp_aux.groupby("MUNICIPIO")["_quantidade"]
+                    .sum()
+                    .sort_values(ascending=False)
+                    .head(30)
+                    .items()
+                }
+                if not ssp.empty
+                else {},
+            },
+            "noticias": {
+                "total": len(noticias),
+                "por_ano": contagens(noticias.get("ano", pd.Series(dtype=int))),
+                "por_municipio": contagens(
+                    noticias.get("municipios_sp_relacionados", pd.Series(dtype=str))
+                ),
+                "por_fonte": contagens(noticias.get("fonte", pd.Series(dtype=str))),
+                "mais_recentes": noticias_recentes,
+            },
+            "registros_representativos": {
+                "infosiga": json.loads(
+                    pd.DataFrame(infosiga.drop(columns="geometry", errors="ignore"))
+                    .head(120)
+                    .to_json(orient="records", date_format="iso", force_ascii=False)
+                ),
+                "ssp": json.loads(
+                    ssp.head(120).to_json(orient="records", force_ascii=False)
+                ),
+                "noticias": json.loads(
+                    noticias.sort_values("data_publicacao", ascending=False)
+                    .head(20)
+                    .to_json(orient="records", force_ascii=False)
+                )
+                if not noticias.empty
+                else [],
+            },
+            "nota_de_cobertura": (
+                "Os totais e agrupamentos usam todos os registros filtrados. "
+                "Os registros listados são uma amostra; nas próximas perguntas, "
+                "use consultar_dados_filtrados para consultar os DataFrames completos."
+            ),
+        }
+        return json.dumps(contexto, ensure_ascii=False, separators=(",", ":"))
+
+    def criar_interacao_stream(
         client: genai.Client,
-        entrada: str,
+        entrada: Any,
         previous_interaction_id: str | None = None,
-    ) -> Any:
+        ferramentas: list[dict[str, Any]] | None = None,
+    ) -> tuple[Iterator[str], dict[str, Any]]:
         parametros: dict[str, Any] = {
             "model": model_name,
             "input": entrada,
+            "stream": True,
+            "store": bool(ferramentas or previous_interaction_id),
+            "generation_config": {
+                "max_output_tokens": 600,
+                "thinking_level": "minimal",
+            },
+            "system_instruction": (
+                "Responda em português, de forma direta e baseada apenas no contexto fornecido. "
+                "Quando a ferramenta consultar_dados_filtrados estiver disponível, use-a para "
+                "confirmar contagens, agrupamentos ou detalhes antes de responder. "
+                "Quando houver uma ferramenta de mapa e o usuário pedir uma mudança visual, use-a. "
+                "Nunca afirme que alterou o mapa sem chamar a ferramenta."
+            ),
         }
         if previous_interaction_id:
             parametros["previous_interaction_id"] = previous_interaction_id
+        if ferramentas:
+            parametros["tools"] = ferramentas
+            parametros["generation_config"]["tool_choice"] = "auto"
 
         # INSERIR FUNÇÕES AQUI
-        # Futuras funções devem alterar somente st.session_state.visualizacao_mapa.
+        # As funções abaixo alteram somente st.session_state.visualizacao_mapa.
         # Os DataFrames originais permanecem preservados em st.session_state.dados_filtrados.
 
-        return client.interactions.create(**parametros)
+        eventos = client.interactions.create(**parametros)
+        estado: dict[str, Any] = {
+            "interaction_id": None,
+            "texto": "",
+            "uso": uso_vazio(),
+            "chamadas": [],
+        }
 
-    def responder_inicial(
+        def gerar_tokens() -> Iterator[str]:
+            def obter(objeto: Any, chave: str, padrao: Any = None) -> Any:
+                if isinstance(objeto, dict):
+                    return objeto.get(chave, padrao)
+                return getattr(objeto, chave, padrao)
+
+            chamadas: dict[int, dict[str, Any]] = {}
+            for evento in eventos:
+                tipo_evento = obter(evento, "event_type", "")
+                if tipo_evento == "error":
+                    erro = obter(evento, "error")
+                    raise RuntimeError(obter(erro, "message", "Erro na API Gemini."))
+                if tipo_evento in {"interaction.created", "interaction.completed"}:
+                    interacao = obter(evento, "interaction")
+                    interaction_id = obter(evento, "interaction_id") or obter(interacao, "id")
+                    if interaction_id:
+                        estado["interaction_id"] = interaction_id
+                    if tipo_evento == "interaction.completed":
+                        estado["uso"] = extrair_uso(obter(interacao, "usage"))
+
+                if tipo_evento == "step.start":
+                    indice = int(obter(evento, "index", len(chamadas)))
+                    passo = obter(evento, "step")
+                    if obter(passo, "type") == "function_call":
+                        chamadas[indice] = {
+                            "id": obter(passo, "id", ""),
+                            "name": obter(passo, "name", ""),
+                            "arguments": obter(passo, "arguments", {}) or {},
+                            "arguments_raw": "",
+                        }
+
+                if tipo_evento != "step.delta":
+                    continue
+                delta = obter(evento, "delta")
+                tipo_delta = obter(delta, "type")
+                if tipo_delta == "arguments_delta":
+                    indice = int(obter(evento, "index", 0))
+                    chamada = chamadas.setdefault(
+                        indice,
+                        {"id": "", "name": "", "arguments": {}, "arguments_raw": ""},
+                    )
+                    chamada["arguments_raw"] += obter(delta, "arguments", "") or ""
+                    continue
+                if tipo_delta != "text":
+                    continue
+                trecho = obter(delta, "text", "") or ""
+                if trecho:
+                    estado["texto"] = (estado["texto"] or "") + trecho
+                    yield trecho
+
+            for chamada in chamadas.values():
+                if chamada["arguments_raw"]:
+                    try:
+                        chamada["arguments"] = json.loads(chamada["arguments_raw"])
+                    except json.JSONDecodeError as exc:
+                        raise ValueError("O Gemini retornou argumentos de função inválidos.") from exc
+                chamada.pop("arguments_raw", None)
+                estado["chamadas"].append(chamada)
+
+        return gerar_tokens(), estado
+
+    def ferramentas_agente(permitir_mapa: bool) -> list[dict[str, Any]]:
+        propriedades_filtros: dict[str, Any] = {
+            "anos": {"type": "array", "items": {"type": "integer"}},
+            "municipios": {"type": "array", "items": {"type": "string"}},
+            "turnos": {"type": "array", "items": {"type": "string"}},
+            "dias": {"type": "array", "items": {"type": "string"}},
+            "tipos_via": {"type": "array", "items": {"type": "string"}},
+            "gravidades": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": ["fatal", "grave", "leve", "ileso"],
+                },
+            },
+            "meses": {"type": "array", "items": {"type": "integer"}},
+            "fontes_noticias": {"type": "array", "items": {"type": "string"}},
+        }
+        ferramentas: list[dict[str, Any]] = [
+            {
+                "type": "function",
+                "name": "consultar_dados_filtrados",
+                "description": (
+                    "Consulta os DataFrames completos já filtrados e devolve contagens, "
+                    "agrupamentos e registros exatos. Use antes de responder sobre os dados."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "fonte": {
+                            "type": "string",
+                            "enum": ["todas", "infosiga", "ssp", "noticias"],
+                        },
+                        "agrupar_por": {
+                            "type": "string",
+                            "enum": [
+                                "nenhum",
+                                "ano",
+                                "municipio",
+                                "mes",
+                                "turno",
+                                "dia",
+                                "tipo_via",
+                                "gravidade",
+                                "fonte",
+                            ],
+                        },
+                        "limite": {"type": "integer", "minimum": 1, "maximum": 50},
+                        **propriedades_filtros,
+                    },
+                },
+            }
+        ]
+        if permitir_mapa:
+            ferramentas.append(
+                {
+                "type": "function",
+                "name": "configurar_visualizacao_mapa",
+                "description": (
+                    "Filtra e muda apenas a visualização do mapa, preservando os dados do RAG."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "fonte": {
+                            "type": "string",
+                            "enum": ["auto", "infosiga", "ssp", "noticias"],
+                        },
+                        "modo": {
+                            "type": "string",
+                            "enum": ["automatico", "calor", "pontos", "municipios"],
+                        },
+                        **propriedades_filtros,
+                    },
+                },
+                }
+            )
+        return ferramentas
+
+    def demanda_visualizacao(pergunta: str) -> bool:
+        texto = pergunta.casefold()
+        termos = (
+            "mapa",
+            "mostre",
+            "exiba",
+            "visualiz",
+            "filtre",
+            "apenas",
+            "somente",
+            "calor",
+            "pontos",
+            "município",
+            "municipio",
+            "turno",
+            "noite",
+            "noturno",
+            "madrugada",
+            "fatal",
+            "grave",
+            "rodovia",
+            "via",
+            "segunda",
+            "terça",
+            "terca",
+            "quarta",
+            "quinta",
+            "sexta",
+            "sábado",
+            "sabado",
+            "domingo",
+            "infosiga",
+            "ssp",
+            "notícia",
+            "noticia",
+            "ocorreram",
+            "aconteceram",
+        )
+        return any(termo in texto for termo in termos) or any(
+            str(ano) in texto for ano in (2023, 2024, 2025, 2026)
+        )
+
+    def normalizar_argumentos_dados(argumentos: dict[str, Any]) -> dict[str, Any]:
+        argumentos = dict(argumentos)
+        opcoes = opcoes_visualizacao(st.session_state.dados_filtrados)
+        validos_por_chave = {
+            "municipios": st.session_state.get("municipios_nomes", []),
+            "turnos": opcoes["turnos"],
+            "dias": opcoes["dias"],
+            "tipos_via": opcoes["tipos_via"],
+            "fontes_noticias": opcoes["fontes_noticias"],
+        }
+        for chave, validos in validos_por_chave.items():
+            if chave not in argumentos:
+                continue
+            mapa_validos = {str(valor).casefold(): valor for valor in validos}
+            valores = argumentos[chave]
+            if not isinstance(valores, list):
+                valores = [valores]
+            argumentos[chave] = [
+                mapa_validos[str(valor).casefold()]
+                for valor in valores
+                if str(valor).casefold() in mapa_validos
+            ]
+        return argumentos
+
+    def municipios_da_sessao() -> gpd.GeoDataFrame:
+        municipios = carregar_municipios_sp()
+        return municipios[
+            municipios["NM_MUN"].isin(st.session_state.get("municipios_nomes", []))
+        ].copy()
+
+    def consultar_dados_filtrados(argumentos: dict[str, Any]) -> dict[str, Any]:
+        argumentos = normalizar_argumentos_dados(argumentos)
+        config = atualizar_configuracao(
+            configuracao_padrao(st.session_state.get("anos_selecionados", [])),
+            argumentos,
+            anos_validos=st.session_state.get("anos_selecionados", []),
+            municipios_validos=st.session_state.get("municipios_nomes", []),
+        )
+        municipios = municipios_da_sessao()
+        filtrados = filtrar_visualizacao(
+            st.session_state.dados_filtrados,
+            config,
+            municipios,
+        )
+        fonte = str(argumentos.get("fonte", "todas")).lower()
+        if fonte not in {"todas", "infosiga", "ssp", "noticias"}:
+            fonte = "todas"
+        agrupar_por = str(argumentos.get("agrupar_por", "nenhum")).lower()
+        limite = max(1, min(int(argumentos.get("limite", 20) or 20), 50))
+        resultado: dict[str, Any] = resumo_visualizacao(
+            st.session_state.dados_filtrados,
+            config,
+            municipios,
+        )
+        resultado["fonte_consultada"] = fonte
+        resultado["agrupar_por"] = agrupar_por
+
+        def valores_contados(serie: pd.Series) -> dict[str, int]:
+            contados = serie.dropna().astype(str).value_counts().head(limite)
+            return {str(chave): int(valor) for chave, valor in contados.items()}
+
+        if fonte in {"todas", "infosiga"}:
+            infosiga = filtrados["infosiga"].copy()
+            agrupamento_infosiga: dict[str, int] = {}
+            if agrupar_por == "ano":
+                datas = pd.to_datetime(infosiga["data_sinistro"], errors="coerce", dayfirst=True)
+                agrupamento_infosiga = valores_contados(datas.dt.year.dropna().astype(int))
+            elif agrupar_por == "turno":
+                agrupamento_infosiga = valores_contados(infosiga["turno"])
+            elif agrupar_por == "dia":
+                agrupamento_infosiga = valores_contados(infosiga["dia_da_semana"])
+            elif agrupar_por == "tipo_via":
+                agrupamento_infosiga = valores_contados(infosiga["tipo_via"])
+            elif agrupar_por == "gravidade":
+                agrupamento_infosiga = {
+                    gravidade: int(
+                        pd.to_numeric(
+                            infosiga.get(
+                                f"qtd_gravidade_{gravidade}", pd.Series(dtype=float)
+                            ),
+                            errors="coerce",
+                        ).fillna(0).sum()
+                    )
+                    for gravidade in ("fatal", "grave", "leve", "ileso")
+                }
+            elif agrupar_por == "municipio" and not infosiga.empty:
+                associados = gpd.sjoin(
+                    infosiga.to_crs(municipios.crs),
+                    municipios[["NM_MUN", "geometry"]],
+                    how="inner",
+                    predicate="within",
+                )
+                agrupamento_infosiga = valores_contados(associados["NM_MUN"])
+            amostra_infosiga = pd.DataFrame(
+                infosiga.drop(columns="geometry", errors="ignore")
+            ).head(limite)
+            resultado["infosiga"] = {
+                "total_exato": len(infosiga),
+                "agrupamento": agrupamento_infosiga,
+                "registros": json.loads(
+                    amostra_infosiga.to_json(
+                        orient="records", date_format="iso", force_ascii=False
+                    )
+                ),
+            }
+
+        if fonte in {"todas", "ssp"}:
+            ssp = filtrados["ssp"].copy()
+            quantidades = pd.to_numeric(
+                ssp.get("quantidade", pd.Series(dtype=float)), errors="coerce"
+            ).fillna(0)
+            coluna_grupo = {
+                "ano": "ANO",
+                "municipio": "MUNICIPIO",
+                "mes": "MES",
+            }.get(agrupar_por)
+            agrupamento_ssp: dict[str, int] = {}
+            if coluna_grupo and not ssp.empty:
+                agrupado = quantidades.groupby(ssp[coluna_grupo]).sum().sort_values(ascending=False)
+                agrupamento_ssp = {
+                    str(chave): int(valor) for chave, valor in agrupado.head(limite).items()
+                }
+            resultado["ssp"] = {
+                "linhas": len(ssp),
+                "ocorrencias_exatas": int(quantidades.sum()),
+                "agrupamento": agrupamento_ssp,
+                "registros": json.loads(
+                    ssp.head(limite).to_json(orient="records", force_ascii=False)
+                ),
+            }
+
+        if fonte in {"todas", "noticias"}:
+            noticias = filtrados["noticias"].copy()
+            coluna_grupo = {
+                "ano": "ano",
+                "municipio": "municipios_sp_relacionados",
+                "fonte": "fonte",
+            }.get(agrupar_por)
+            agrupamento_noticias = (
+                valores_contados(noticias[coluna_grupo])
+                if coluna_grupo and not noticias.empty
+                else {}
+            )
+            registros_noticias = json.loads(
+                noticias.head(limite).to_json(orient="records", force_ascii=False)
+            )
+            resultado["noticias"] = {
+                "total_exato": len(noticias),
+                "agrupamento": agrupamento_noticias,
+                "registros": registros_noticias,
+            }
+        return resultado
+
+    def executar_funcao_agente(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
+        if nome == "consultar_dados_filtrados":
+            return consultar_dados_filtrados(argumentos)
+        if nome != "configurar_visualizacao_mapa":
+            return {"erro": f"Função desconhecida: {nome}"}
+        argumentos = normalizar_argumentos_dados(argumentos)
+        atual = st.session_state.get("visualizacao_mapa") or configuracao_padrao(
+            st.session_state.get("anos_selecionados", [])
+        )
+        nova = atualizar_configuracao(
+            atual,
+            argumentos,
+            anos_validos=st.session_state.get("anos_selecionados", []),
+            municipios_validos=st.session_state.get("municipios_nomes", []),
+        )
+        st.session_state.visualizacao_mapa = nova
+        st.session_state.mapa_nonce += 1
+        municipios = municipios_da_sessao()
+        return resumo_visualizacao(
+            st.session_state.dados_filtrados,
+            nova,
+            municipios,
+        )
+
+    def responder_agente_stream(
+        client: genai.Client,
+        entrada: str,
+        *,
+        usar_ferramentas: bool,
+        permitir_mapa: bool = False,
+    ) -> tuple[Iterator[str], dict[str, Any]]:
+        estado_final: dict[str, Any] = {
+            "interaction_id": None,
+            "texto": "",
+            "uso": uso_vazio(),
+            "mapa_alterado": False,
+        }
+
+        def gerar() -> Iterator[str]:
+            entrada_atual: Any = entrada
+            previous_id: str | None = None
+            ferramentas = ferramentas_agente(permitir_mapa) if usar_ferramentas else None
+            for _ in range(3):
+                tokens, estado = criar_interacao_stream(
+                    client,
+                    entrada_atual,
+                    previous_interaction_id=previous_id,
+                    ferramentas=ferramentas,
+                )
+                for token in tokens:
+                    estado_final["texto"] += token
+                    yield token
+                estado_final["uso"] = somar_uso(estado_final["uso"], estado["uso"])
+                estado_final["interaction_id"] = estado["interaction_id"]
+                if not estado["chamadas"]:
+                    if not estado_final["texto"]:
+                        raise ValueError("O Gemini retornou uma resposta vazia.")
+                    return
+                if not estado["interaction_id"]:
+                    raise ValueError(
+                        "O Gemini solicitou uma função sem fornecer o ID necessário para continuá-la."
+                    )
+
+                resultados = []
+                for chamada in estado["chamadas"]:
+                    resultado = executar_funcao_agente(chamada["name"], chamada["arguments"])
+                    if chamada["name"] == "configurar_visualizacao_mapa":
+                        estado_final["mapa_alterado"] = True
+                    resultados.append(
+                        {
+                            "type": "function_result",
+                            "name": chamada["name"],
+                            "call_id": chamada["id"],
+                            "result": [
+                                {
+                                    "type": "text",
+                                    "text": json.dumps(resultado, ensure_ascii=False),
+                                }
+                            ],
+                        }
+                    )
+                entrada_atual = resultados
+                previous_id = estado["interaction_id"]
+            raise RuntimeError("O agente excedeu o limite de chamadas de função.")
+
+        return gerar(), estado_final
+
+    def responder_inicial_stream(
         client: genai.Client,
         pergunta: str,
         contexto: str,
-    ) -> tuple[str, str]:
+    ) -> tuple[Iterator[str], dict[str, Any]]:
         entrada = f"""De acordo com {pergunta}, responda ao usuário, de acordo com o contexto e de maneira resumida.
 
-Contexto:
+Contexto agregado das fontes já filtradas:
 {contexto}
 """
-        interaction = criar_interacao(client, entrada)
-        texto = (interaction.output_text or "").strip()
-        if not texto:
-            raise ValueError("O Gemini retornou uma resposta vazia.")
-        return texto, interaction.id
+        return responder_agente_stream(client, entrada, usar_ferramentas=False)
 
-    def responder_continuacao(
+    def responder_continuacao_stream(
         client: genai.Client,
         pergunta: str,
-        previous_interaction_id: str,
-    ) -> tuple[str, str]:
-        interaction = criar_interacao(
+        contexto: str,
+        mensagens: list[dict[str, str]],
+    ) -> tuple[Iterator[str], dict[str, Any]]:
+        historico = []
+        for mensagem in mensagens[-10:]:
+            papel = "USUÁRIO" if mensagem["role"] == "user" else "ASSISTENTE"
+            historico.append(f"{papel}: {mensagem['content'][:900]}")
+        intencoes_anteriores = " | ".join(
+            mensagem["content"][:240]
+            for mensagem in mensagens
+            if mensagem["role"] == "user"
+        )[-3000:]
+        entrada = f"""Continue a conversa usando o contexto e o histórico recente.
+
+Contexto agregado das fontes já filtradas:
+{contexto}
+
+Histórico recente:
+{chr(10).join(historico)}
+
+Memória compacta das perguntas anteriores:
+{intencoes_anteriores}
+
+Nova pergunta do usuário: {pergunta}
+"""
+        return responder_agente_stream(
             client,
-            pergunta,
-            previous_interaction_id=previous_interaction_id,
+            entrada,
+            usar_ferramentas=True,
+            permitir_mapa=demanda_visualizacao(pergunta),
         )
-        texto = (interaction.output_text or "").strip()
-        if not texto:
-            raise ValueError("O Gemini retornou uma resposta vazia.")
-        return texto, interaction.id
 
     def reiniciar() -> None:
         st.session_state.clear()
@@ -242,6 +974,7 @@ Contexto:
         "mensagens": [],
         "mapa_nonce": 0,
         "visualizacao_mapa": {},
+        "uso_tokens": uso_vazio(),
     }
     for chave, valor in defaults.items():
         if chave not in st.session_state:
@@ -264,13 +997,22 @@ Contexto:
         st.caption(f"Chat: `{model_name}`")
 
     titulo, acao = st.columns([7, 1])
+    status_classe = "system-status" if chave_api else "system-status system-status--offline"
+    status_texto = "Gemini configurado · streaming" if chave_api else "Gemini não configurado"
     with titulo:
         st.markdown(
-            '<div class="topbar"><h1>Atlas SP</h1><span>RAG geoespacial de segurança pública</span></div>',
+            '<div class="topbar"><h1>Atlas SP</h1>'
+            '<span class="product-description">Monitoramento geoespacial de segurança pública</span>'
+            f'<span class="{status_classe}">{status_texto}</span></div>',
             unsafe_allow_html=True,
         )
     with acao:
-        if st.button("↻ Reiniciar", use_container_width=True, help="Limpa seleção, filtros e conversa"):
+        if st.button(
+            "Reiniciar",
+            key="reiniciar_app",
+            use_container_width=True,
+            help="Limpa seleção, filtros e conversa",
+        ):
             reiniciar()
 
     municipios_sp = carregar_municipios_sp()
@@ -288,21 +1030,86 @@ Contexto:
         else:
             st.caption("O recorte fica bloqueado durante o chat. Use Reiniciar para escolher outra área.")
 
-        limite_sp = municipios_sp.geometry.union_all().simplify(0.01)
+        if st.session_state.etapa == "chat":
+            st.markdown('<div class="section-kicker">Visualização</div>', unsafe_allow_html=True)
+            config_rapida = st.session_state.visualizacao_mapa or configuracao_padrao(
+                st.session_state.anos_selecionados
+            )
+            revisao_rapida = st.session_state.mapa_nonce
+            auto_col, calor_col, pontos_col, municipios_col = st.columns(4)
+            if auto_col.button(
+                "Automático",
+                key=f"plot_auto_{revisao_rapida}",
+                use_container_width=True,
+            ):
+                st.session_state.visualizacao_mapa = configuracao_padrao(
+                    st.session_state.anos_selecionados
+                )
+                st.session_state.mapa_nonce += 1
+                st.rerun()
+            if calor_col.button(
+                "Calor",
+                key=f"plot_calor_{revisao_rapida}",
+                use_container_width=True,
+            ):
+                st.session_state.visualizacao_mapa = {
+                    **config_rapida,
+                    "fonte": "infosiga",
+                    "modo": "calor",
+                }
+                st.session_state.mapa_nonce += 1
+                st.rerun()
+            if pontos_col.button(
+                "Pontos",
+                key=f"plot_pontos_{revisao_rapida}",
+                use_container_width=True,
+            ):
+                st.session_state.visualizacao_mapa = {
+                    **config_rapida,
+                    "fonte": "infosiga",
+                    "modo": "pontos",
+                }
+                st.session_state.mapa_nonce += 1
+                st.rerun()
+            if municipios_col.button(
+                "Municípios",
+                key=f"plot_municipios_{revisao_rapida}",
+                use_container_width=True,
+            ):
+                st.session_state.visualizacao_mapa = {
+                    **config_rapida,
+                    "modo": "municipios",
+                }
+                st.session_state.mapa_nonce += 1
+                st.rerun()
+
+        limite_sp = carregar_limite_sp()
         mapa = folium.Map(
             location=[-22.3, -48.7],
             zoom_start=6,
             tiles="OpenStreetMap",
             control_scale=True,
         )
+        mapa.get_root().html.add_child(
+            folium.Element(
+                """
+                <style>
+                .leaflet-tile-pane {
+                    filter: grayscale(.22) saturate(.82) contrast(.96);
+                }
+                .leaflet-control { filter: saturate(.82); }
+                </style>
+                """
+            )
+        )
         folium.GeoJson(
             limite_sp,
             name="Estado de São Paulo",
             style_function=lambda _: {
-                "color": "#0c6663",
+                "color": "#22a957",
                 "weight": 2,
-                "fillColor": "#65aaa2",
-                "fillOpacity": 0.07,
+                "fillColor": "#22a957",
+                "fillOpacity": 0.05,
             },
         ).add_to(mapa)
         if st.session_state.regiao_geojson:
@@ -310,23 +1117,34 @@ Contexto:
                 st.session_state.regiao_geojson,
                 name="Região selecionada",
                 style_function=lambda _: {
-                    "color": "#e2633c",
+                    "color": "#d98218",
                     "weight": 3,
-                    "fillColor": "#e2633c",
-                    "fillOpacity": 0.18,
+                    "fillColor": "#d98218",
+                    "fillOpacity": 0.16,
                 },
             ).add_to(mapa)
+            limites = shape(st.session_state.regiao_geojson["geometry"]).bounds
+            mapa.fit_bounds([[limites[1], limites[0]], [limites[3], limites[2]]])
         if st.session_state.etapa == "chat" and not municipios_preview.empty:
             folium.GeoJson(
                 municipios_preview[["NM_MUN", "geometry"]],
                 name="Municípios do recorte",
                 tooltip=folium.GeoJsonTooltip(fields=["NM_MUN"], aliases=["Município"]),
                 style_function=lambda _: {
-                    "color": "#0c6663",
+                    "color": "#22a957",
                     "weight": 1.2,
                     "fillOpacity": 0.02,
                 },
             ).add_to(mapa)
+            config_mapa = st.session_state.visualizacao_mapa or configuracao_padrao(
+                st.session_state.anos_selecionados
+            )
+            st.session_state.resumo_mapa = adicionar_visualizacao(
+                mapa,
+                st.session_state.dados_filtrados,
+                config_mapa,
+                municipios_preview,
+            )
         if st.session_state.etapa == "configuracao":
             Draw(
                 export=False,
@@ -392,9 +1210,9 @@ Contexto:
                 if len(nomes) > 4:
                     nomes_curto += f" e mais {len(nomes) - 4}"
                 st.markdown(
-                    f'<span class="context-pill">📍 {nomes_curto}</span>'
-                    f'<span class="context-pill">📅 {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
-                    f'<span class="context-pill">🏷️ {st.session_state.topico}</span>',
+                    f'<span class="context-pill">Área: {nomes_curto}</span>'
+                    f'<span class="context-pill">Anos: {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
+                    f'<span class="context-pill">Tópico: {st.session_state.topico}</span>',
                     unsafe_allow_html=True,
                 )
                 contagens = st.session_state.contagens
@@ -402,6 +1220,135 @@ Contexto:
                 metrica1.metric("Infosiga", f"{contagens['infosiga']:,}".replace(",", "."))
                 metrica2.metric("SSP", f"{contagens['ssp']:,}".replace(",", "."))
                 metrica3.metric("Notícias", f"{contagens['noticias']:,}".replace(",", "."))
+
+                uso = st.session_state.uso_tokens
+                texto_tokens = (
+                    f'<strong>{uso["total"]:,}</strong> tokens nesta sessão · '
+                    f'entrada {uso["entrada"]:,} · saída {uso["saida"]:,} · '
+                    f'raciocínio {uso["raciocinio"]:,}'
+                ).replace(",", ".")
+                st.markdown(
+                    f'<div class="token-counter">{texto_tokens}</div>',
+                    unsafe_allow_html=True,
+                )
+
+                with st.expander("Filtros detalhados do mapa", expanded=False):
+                    config_atual = st.session_state.visualizacao_mapa or configuracao_padrao(
+                        st.session_state.anos_selecionados
+                    )
+                    revisao = st.session_state.mapa_nonce
+                    rotulos_fontes = {
+                        "auto": "Automática",
+                        "infosiga": "Infosiga",
+                        "ssp": "SSP",
+                        "noticias": "Notícias",
+                    }
+                    rotulos_modos = {
+                        "automatico": "Automático",
+                        "calor": "Mapa de calor",
+                        "pontos": "Pontos",
+                        "municipios": "Por município",
+                    }
+                    fonte_ui = st.selectbox(
+                        "Fonte",
+                        list(rotulos_fontes),
+                        index=list(rotulos_fontes).index(config_atual.get("fonte", "auto")),
+                        format_func=rotulos_fontes.get,
+                        key=f"fonte_mapa_{revisao}",
+                    )
+                    modo_ui = st.selectbox(
+                        "Modo",
+                        list(rotulos_modos),
+                        index=list(rotulos_modos).index(config_atual.get("modo", "automatico")),
+                        format_func=rotulos_modos.get,
+                        key=f"modo_mapa_{revisao}",
+                    )
+                    anos_ui = st.multiselect(
+                        "Anos exibidos",
+                        st.session_state.anos_selecionados,
+                        default=config_atual.get("anos") or st.session_state.anos_selecionados,
+                        key=f"anos_mapa_{revisao}",
+                    )
+                    municipios_ui = st.multiselect(
+                        "Municípios exibidos",
+                        st.session_state.municipios_nomes,
+                        default=config_atual.get("municipios", []),
+                        key=f"municipios_mapa_{revisao}",
+                    )
+                    opcoes = opcoes_visualizacao(st.session_state.dados_filtrados)
+                    turnos_ui = st.multiselect(
+                        "Turnos do Infosiga",
+                        opcoes["turnos"],
+                        default=config_atual.get("turnos", []),
+                        key=f"turnos_mapa_{revisao}",
+                    )
+                    st.caption("Filtros avançados")
+                    dias_ui = st.multiselect(
+                        "Dias da semana",
+                        opcoes["dias"],
+                        default=config_atual.get("dias", []),
+                        key=f"dias_mapa_{revisao}",
+                    )
+                    tipos_via_ui = st.multiselect(
+                        "Tipos de via",
+                        opcoes["tipos_via"],
+                        default=config_atual.get("tipos_via", []),
+                        key=f"tipos_via_mapa_{revisao}",
+                    )
+                    gravidades_ui = st.multiselect(
+                        "Gravidades do Infosiga",
+                        ["fatal", "grave", "leve", "ileso"],
+                        default=config_atual.get("gravidades", []),
+                        key=f"gravidades_mapa_{revisao}",
+                    )
+                    meses_ui = st.multiselect(
+                        "Meses do SSP",
+                        list(range(1, 13)),
+                        default=config_atual.get("meses", []),
+                        key=f"meses_mapa_{revisao}",
+                    )
+                    fontes_noticias_ui = st.multiselect(
+                        "Fontes de notícias",
+                        opcoes["fontes_noticias"],
+                        default=config_atual.get("fontes_noticias", []),
+                        key=f"fontes_noticias_mapa_{revisao}",
+                    )
+                    aplicar_col, limpar_col = st.columns(2)
+                    if aplicar_col.button(
+                        "Aplicar filtros",
+                        type="primary",
+                        key=f"aplicar_mapa_{revisao}",
+                        use_container_width=True,
+                    ):
+                        st.session_state.visualizacao_mapa = atualizar_configuracao(
+                            config_atual,
+                            {
+                                "fonte": fonte_ui,
+                                "modo": modo_ui,
+                                "anos": anos_ui,
+                                "municipios": municipios_ui,
+                                "turnos": turnos_ui,
+                                "dias": dias_ui,
+                                "tipos_via": tipos_via_ui,
+                                "gravidades": gravidades_ui,
+                                "meses": meses_ui,
+                                "fontes_noticias": fontes_noticias_ui,
+                            },
+                            anos_validos=st.session_state.anos_selecionados,
+                            municipios_validos=st.session_state.municipios_nomes,
+                        )
+                        st.session_state.mapa_nonce += 1
+                        st.rerun()
+                    if limpar_col.button(
+                        "Restaurar",
+                        key=f"limpar_mapa_{revisao}",
+                        use_container_width=True,
+                    ):
+                        st.session_state.visualizacao_mapa = configuracao_padrao(
+                            st.session_state.anos_selecionados
+                        )
+                        st.session_state.mapa_nonce += 1
+                        st.rerun()
 
         st.markdown('<div class="section-kicker">Chat</div>', unsafe_allow_html=True)
         if st.session_state.etapa == "configuracao":
@@ -438,26 +1385,40 @@ Contexto:
                         with st.status("Preparando a análise...", expanded=True) as status:
                             cliente = client_gemini(chave_api)
                             st.write("Classificando a pergunta com a taxonomia do notebook...")
-                            topico = classificar_topico(cliente, pergunta_inicial.strip())
+                            topico, uso_classificador = classificar_topico(
+                                cliente, pergunta_inicial.strip()
+                            )
                             st.write(f"Tópico identificado: **{topico}**")
-                            st.write("Aplicando os filtros originais em Infosiga, SSP e notícias...")
-                            infosiga, ssp, noticias = filtrar_dados(
-                                municipios_preview,
+                            st.write("Aplicando filtros em Infosiga, SSP e notícias...")
+                            nomes_municipios = tuple(
+                                sorted(municipios_preview["NM_MUN"].astype(str).tolist())
+                            )
+                            infosiga, ssp, noticias = filtrar_dados_cache(
+                                nomes_municipios,
                                 topico,
-                                anos,
+                                tuple(sorted(anos)),
                             )
                             st.write(
                                 f"Encontrados: {len(infosiga)} Infosiga, "
                                 f"{len(ssp)} SSP e {len(noticias)} notícias."
                             )
                             contexto = construir_contexto(infosiga, ssp, noticias)
-                            st.write("Gerando a primeira resposta...")
-                            resposta, interaction_id = responder_inicial(
+                            status.update(label="Contexto pronto", state="complete", expanded=False)
+
+                        with st.chat_message("user"):
+                            st.markdown(pergunta_inicial.strip())
+                        with st.chat_message("assistant"):
+                            tokens, estado_interacao = responder_inicial_stream(
                                 cliente,
                                 pergunta_inicial.strip(),
                                 contexto,
                             )
-                            status.update(label="Análise pronta", state="complete", expanded=False)
+                            resposta = st.write_stream(tokens)
+
+                        interaction_id = estado_interacao["interaction_id"]
+                        if not isinstance(resposta, str):
+                            resposta = estado_interacao["texto"] or ""
+                        uso_sessao = somar_uso(uso_classificador, estado_interacao["uso"])
 
                         st.session_state.update(
                             {
@@ -472,6 +1433,8 @@ Contexto:
                                     {"role": "assistant", "content": resposta},
                                 ],
                                 "interaction_id": interaction_id,
+                                "contexto_compacto": contexto,
+                                "uso_tokens": uso_sessao,
                                 "contagens": {
                                     "infosiga": len(infosiga),
                                     "ssp": len(ssp),
@@ -482,6 +1445,7 @@ Contexto:
                                     "ssp": ssp,
                                     "noticias": noticias,
                                 },
+                                "visualizacao_mapa": configuracao_padrao(anos),
                                 "api_key_sessao": chave_api,
                             }
                         )
@@ -489,7 +1453,8 @@ Contexto:
                     except Exception as exc:
                         st.error(f"Não foi possível iniciar a análise: {exc}")
         else:
-            with st.container(height=430, border=True):
+            chat_area = st.container(height=520, border=True)
+            with chat_area:
                 for mensagem in st.session_state.mensagens:
                     with st.chat_message(mensagem["role"]):
                         st.markdown(mensagem["content"])
@@ -500,25 +1465,35 @@ Contexto:
             )
             if nova_pergunta:
                 st.session_state.mensagens.append({"role": "user", "content": nova_pergunta})
-                with st.chat_message("user"):
-                    st.markdown(nova_pergunta)
-                with st.chat_message("assistant"):
-                    try:
-                        with st.spinner("Consultando o Gemini..."):
+                try:
+                    with chat_area:
+                        with st.chat_message("user"):
+                            st.markdown(nova_pergunta)
+                        with st.chat_message("assistant"):
                             chave_chat = st.session_state.get("api_key_sessao") or chave_api
-                            resposta, interaction_id = responder_continuacao(
+                            tokens, estado_interacao = responder_continuacao_stream(
                                 client_gemini(chave_chat),
                                 nova_pergunta,
-                                st.session_state.interaction_id,
+                                st.session_state.contexto_compacto,
+                                st.session_state.mensagens[:-1],
                             )
-                        st.markdown(resposta)
-                        st.session_state.interaction_id = interaction_id
-                        st.session_state.mensagens.append(
-                            {"role": "assistant", "content": resposta}
-                        )
-                    except Exception as exc:
+                            resposta = st.write_stream(tokens)
+                    if not isinstance(resposta, str):
+                        resposta = estado_interacao["texto"] or ""
+                    st.session_state.interaction_id = estado_interacao["interaction_id"]
+                    st.session_state.uso_tokens = somar_uso(
+                        st.session_state.uso_tokens,
+                        estado_interacao["uso"],
+                    )
+                    st.session_state.mensagens.append(
+                        {"role": "assistant", "content": resposta}
+                    )
+                    if estado_interacao["mapa_alterado"]:
+                        st.rerun()
+                except Exception as exc:
+                    with chat_area:
                         st.error(f"Não foi possível obter a resposta: {exc}")
-                        st.session_state.mensagens.pop()
+                    st.session_state.mensagens.pop()
 
 
 if __name__ == "__main__":
