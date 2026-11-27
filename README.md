@@ -18,10 +18,8 @@ Gemini para uma conversa encadeada.
 - mapa de calor, pontos e distribuição por município;
 - botões de plot sempre visíveis, além dos filtros visuais locais;
 - ferramentas para o Gemini consultar os DataFrames completos e alterar o mapa;
-- contador de tokens retornado pela própria API;
-- mapa à esquerda, parâmetros no superior direito e chat no inferior direito;
-- interface responsiva de monitoramento em tempo real baseada em `design.md`;
-- reinicialização completa da sessão.
+- contador de tokens.
+
 
 ## Estrutura
 
@@ -41,7 +39,6 @@ rag-mapa-gemini/
 │   └── README.md
 ├── .env.example
 ├── .gitignore
-├── design.md                  # Direção visual da interface
 ├── pyproject.toml
 ├── requirements.txt
 ├── uv.lock
