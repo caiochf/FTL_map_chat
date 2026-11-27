@@ -145,7 +145,7 @@ para o comando de reconstrução.
 
 ## Extensão com funções do agente
 
-O ponto de extensão está marcado em `main.py`:
+Caso deseje adicionar funções, o ponto de extensão está marcado em `main.py`:
 
 ```python
 # INSERIR FUNÇÕES AQUI
@@ -157,27 +157,5 @@ em `st.session_state.dados_filtrados`, evitando que uma mudança de visualizaç�
 altere o recorte usado na conversa. O ponto indicado também pode receber novas
 declarações de ferramentas no futuro.
 
-## Publicação no GitHub
 
-Antes do primeiro envio, revise os termos das fontes em `data/` e escolha uma
-licença para o código. Depois:
-
-```bash
-git init
-git add .
-git commit -m "Primeira versão do RAG geoespacial"
-git branch -M main
-git remote add origin URL_DO_SEU_REPOSITORIO.git
-git push -u origin main
-```
-
-Nunca adicione o arquivo `.env` ao commit.
-
-## Observações
-
-- A API Gemini pode ter limites de uso e cobrança conforme a conta utilizada.
-- Regiões muito amplas produzem contextos maiores e respostas mais lentas.
-- A ausência de registros em uma fonte não implica ausência do fenômeno; pode
-  indicar que o tópico não possui correspondência naquela base.
-- Confirme licenças e termos de redistribuição antes de tornar os dados públicos.
 
