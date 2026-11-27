@@ -1,4 +1,4 @@
-# Atlas SP — RAG geoespacial com Gemini
+# Chat with your map and data
 
 Aplicação web local para consultar dados de segurança pública de São Paulo a
 partir de um recorte desenhado no mapa. O fluxo segue o notebook de prototipação
