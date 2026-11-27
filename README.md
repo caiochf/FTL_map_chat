@@ -133,6 +133,8 @@ terminal.
     sob demanda antes de responder, evitando perda de informação.
 11. Pedidos de visualização também podem acionar a função do mapa.
 
+![Esquema de funcionamento] (schema.png)
+
 ## Dados
 
 Os dados necessários já estão em `data/`. Os arquivos geográficos foram
