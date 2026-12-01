@@ -140,30 +140,6 @@ python main.py
 O navegador será aberto automaticamente. Para encerrar, pressione `Ctrl+C` no
 terminal.
 
-## Publicação no Streamlit Community Cloud
-
-O repositório já contém `.streamlit/config.toml` e aceita tanto
-`python main.py` localmente quanto `streamlit run main.py` na nuvem.
-
-1. Envie esta pasta para a branch `main` do GitHub.
-2. Acesse [share.streamlit.io](https://share.streamlit.io/) e conecte sua conta
-   do GitHub.
-3. Selecione o repositório `caiochf/FTL_map_chat`, a branch `main` e o arquivo
-   principal `main.py`.
-4. Em **Advanced settings → Secrets**, cadastre:
-
-```toml
-GEMINI_API_KEY = "sua_chave_aqui"
-GEMINI_MODEL = "gemini-3.5-flash-lite"
-GEMINI_CLASSIFIER_MODEL = "gemini-3.1-flash-lite"
-```
-
-5. Clique em **Deploy**. A chave fica nos segredos da plataforma e não deve ser
-   adicionada ao GitHub.
-
-O arquivo `requirements.txt` será detectado automaticamente. Cada novo push na
-branch configurada provoca a atualização da aplicação publicada.
-
 ## Roteiro rápido
 
 1. Desenhe uma região que contenha ao menos um município.
@@ -204,7 +180,7 @@ municípios e a malha do IBGE delimita as unidades espaciais. A interface mostra
 essas diferenças e as limitações conhecidas para evitar que agregados municipais
 sejam interpretados como localizações exatas.
 
-## Evidências e reprodutibilidade
+## Downloads
 
 Após iniciar uma análise, a seção **Exportar análise** oferece:
 
@@ -229,11 +205,6 @@ Caso deseje adicionar funções, o ponto de extensão está marcado em `main.py`
 # INSERIR FUNÇÕES AQUI
 ```
 
-As funções de visualização modificam apenas
-`st.session_state.visualizacao_mapa`. Os DataFrames originais ficam preservados
-em `st.session_state.dados_filtrados`, evitando que uma mudança de visualização
-altere o recorte usado na conversa. O ponto indicado também pode receber novas
-declarações de ferramentas no futuro.
 
 
 
