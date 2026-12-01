@@ -138,6 +138,30 @@ python main.py
 O navegador será aberto automaticamente. Para encerrar, pressione `Ctrl+C` no
 terminal.
 
+## Publicação no Streamlit Community Cloud
+
+O repositório já contém `.streamlit/config.toml` e aceita tanto
+`python main.py` localmente quanto `streamlit run main.py` na nuvem.
+
+1. Envie esta pasta para a branch `main` do GitHub.
+2. Acesse [share.streamlit.io](https://share.streamlit.io/) e conecte sua conta
+   do GitHub.
+3. Selecione o repositório `caiochf/FTL_map_chat`, a branch `main` e o arquivo
+   principal `main.py`.
+4. Em **Advanced settings → Secrets**, cadastre:
+
+```toml
+GEMINI_API_KEY = "sua_chave_aqui"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_CLASSIFIER_MODEL = "gemini-3.1-flash-lite"
+```
+
+5. Clique em **Deploy**. A chave fica nos segredos da plataforma e não deve ser
+   adicionada ao GitHub.
+
+O arquivo `requirements.txt` será detectado automaticamente. Cada novo push na
+branch configurada provoca a atualização da aplicação publicada.
+
 ## Roteiro rápido
 
 1. Desenhe uma região que contenha ao menos um município.

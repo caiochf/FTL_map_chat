@@ -36,6 +36,23 @@ def _launch_streamlit() -> int:
         return 0
 
 
+def _executando_no_streamlit() -> bool:
+    """Distingue `python main.py` de `streamlit run main.py`.
+
+    Localmente, o primeiro comando abre o Streamlit para o usuário. No
+    Streamlit Community Cloud, o segundo já é executado pela plataforma e não
+    deve iniciar um servidor filho.
+    """
+    if os.getenv(APP_CHILD_FLAG) == "1":
+        return True
+    try:
+        from streamlit.runtime import exists
+
+        return bool(exists())
+    except ImportError:
+        return False
+
+
 def _run_app() -> None:
     import json
     from collections.abc import Iterator
@@ -1610,7 +1627,7 @@ Nova pergunta do usuário: {pergunta}
 
 
 if __name__ == "__main__":
-    if os.getenv(APP_CHILD_FLAG) == "1":
+    if _executando_no_streamlit():
         _run_app()
     else:
         raise SystemExit(_launch_streamlit())
