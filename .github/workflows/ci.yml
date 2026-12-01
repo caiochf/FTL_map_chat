@@ -1,0 +1,28 @@
+name: Validar aplicação
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Instalar Python e dependências
+        run: uv sync --frozen
+
+      - name: Verificar sintaxe
+        run: uv run python -m compileall -q main.py rag_mapa
+
+      - name: Testar contratos dos dados e exportação
+        run: uv run python -m unittest discover -s tests -v

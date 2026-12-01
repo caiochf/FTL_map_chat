@@ -1,5 +1,7 @@
 # Chat with your map and data
 
+[![Validar aplicação](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml/badge.svg)](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml)
+
 Aplicação web local para consultar dados de segurança pública de São Paulo a
 partir de um recorte desenhado no mapa. O fluxo segue o notebook de prototipação
 original: a pergunta é classificada em uma taxonomia, as três fontes são
@@ -18,7 +20,24 @@ Gemini para uma conversa encadeada.
 - mapa de calor, pontos e distribuição por município;
 - botões de plot sempre visíveis, além dos filtros visuais locais;
 - ferramentas para o Gemini consultar os DataFrames completos e alterar o mapa;
-- contador de tokens.
+- contador de tokens;
+- perguntas prontas para demonstração;
+- painel de fontes, escalas e limitações;
+- relatório da conversa e pacote ZIP com os dados filtrados;
+- testes automáticos de integridade executados pelo GitHub Actions.
+
+## Diferencial do projeto
+
+O mapa não funciona apenas como ilustração: ele é a entrada espacial da
+consulta. O recorte desenhado é relacionado aos municípios, aplicado de forma
+consistente a três fontes com escalas diferentes e mantido disponível para as
+ferramentas locais do agente. Assim, a LLM pode explicar os agregados, consultar
+o recorte completo quando necessário e alterar a visualização sem modificar os
+dados originalmente filtrados.
+
+Essa arquitetura pode ser adaptada para outras unidades territoriais e fontes
+institucionais substituindo a malha, a taxonomia e os adaptadores em
+`rag_mapa/filters.py`.
 
 
 ## Estrutura
@@ -29,6 +48,7 @@ rag-mapa-gemini/
 ├── rag_mapa/
 │   ├── __init__.py
 │   ├── filters.py             # Filtros equivalentes aos do notebook
+│   ├── evidence.py            # Relatórios e exportação reproduzível
 │   └── map_visuals.py         # Camadas e filtros locais de visualização
 ├── data/
 │   ├── municipios_sp.parquet
@@ -41,6 +61,8 @@ rag-mapa-gemini/
 ├── .gitignore
 ├── pyproject.toml
 ├── requirements.txt
+├── tests/                     # Contratos dos dados e testes da exportação
+├── .github/workflows/ci.yml   # Integração contínua
 ├── uv.lock
 └── README.md
 ```
@@ -117,6 +139,15 @@ python main.py
 O navegador será aberto automaticamente. Para encerrar, pressione `Ctrl+C` no
 terminal.
 
+## Roteiro rápido de demonstração
+
+1. Desenhe uma região que contenha ao menos um município.
+2. Marque um ou mais anos.
+3. Use uma das perguntas prontas — **Sinistros**, **Roubos** ou **Drogas** — ou
+   escreva uma pergunta própria.
+4. Mostre o streaming da resposta e peça no chat uma nova visualização do mapa.
+5. Abra **Exportar análise** e baixe o relatório ou o pacote ZIP reproduzível.
+
 ## Fluxo do RAG
 
 1. O usuário desenha uma região no mapa.
@@ -141,6 +172,29 @@ Os dados necessários já estão em `data/`. Os arquivos geográficos foram
 convertidos para GeoParquet para reduzir o tamanho do repositório sem alterar a
 lógica dos filtros. Consulte [data/README.md](data/README.md) para detalhes e
 para o comando de reconstrução.
+
+As fontes possuem escalas distintas: o Infosiga contém pontos, a SSP apresenta
+estatísticas municipais mensais, as notícias são documentos associados a
+municípios e a malha do IBGE delimita as unidades espaciais. A interface mostra
+essas diferenças e as limitações conhecidas para evitar que agregados municipais
+sejam interpretados como localizações exatas.
+
+## Evidências e reprodutibilidade
+
+Após iniciar uma análise, a seção **Exportar análise** oferece:
+
+- relatório Markdown com área, anos, tópico, contagens, limitações e conversa;
+- ZIP com o relatório, um manifesto JSON e cópias CSV das três fontes já
+  filtradas;
+- coordenadas em latitude e longitude para os registros geográficos exportados.
+
+O workflow `.github/workflows/ci.yml` verifica a sintaxe, a presença dos dados,
+as colunas obrigatórias, os CRS geográficos e a criação do pacote de exportação.
+Para executar as mesmas verificações localmente:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
 
 ## Extensão com funções do agente
 

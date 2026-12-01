@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from pathlib import Path
+import unittest
+
+import geopandas as gpd
+import pandas as pd
+
+from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+
+
+class DataContractTests(unittest.TestCase):
+    def test_required_files_exist(self) -> None:
+        for nome in (
+            "municipios_sp.parquet",
+            "infosiga.parquet",
+            "ssp.csv",
+            "noticias.csv",
+            "taxonomia.csv",
+        ):
+            self.assertTrue((DATA / nome).is_file(), nome)
+
+    def test_tabular_contracts(self) -> None:
+        contratos = {
+            "ssp.csv": {"NATUREZA2", "MUNICIPIO", "MES", "ANO", "quantidade"},
+            "noticias.csv": {
+                "ano",
+                "titulo",
+                "resumo",
+                "municipios_sp_relacionados",
+                "topicos_rag",
+            },
+            "taxonomia.csv": {
+                "topico",
+                "classificacoes_ssp",
+                "classificacoes_infosiga",
+            },
+        }
+        for nome, obrigatorias in contratos.items():
+            colunas = set(pd.read_csv(DATA / nome, nrows=5).columns)
+            self.assertTrue(obrigatorias <= colunas, f"{nome}: {obrigatorias - colunas}")
+
+    def test_geospatial_contracts(self) -> None:
+        municipios = gpd.read_parquet(DATA / "municipios_sp.parquet", columns=["NM_MUN", "geometry"])
+        infosiga = gpd.read_parquet(
+            DATA / "infosiga.parquet",
+            columns=["data_sinistro", "tp_sinistro_primario", "geometry"],
+        )
+        self.assertEqual(len(municipios), 645)
+        self.assertIsNotNone(municipios.crs)
+        self.assertIsNotNone(infosiga.crs)
+        self.assertFalse(infosiga.empty)
+
+    def test_export_is_self_describing(self) -> None:
+        metadados = metadados_analise(
+            municipios=["São Paulo"],
+            anos=[2026],
+            topico="TESTE",
+            contagens={"infosiga": 1, "ssp": 0, "noticias": 0},
+            uso_tokens={"total": 10},
+            pergunta_inicial="Pergunta de teste",
+        )
+        relatorio = relatorio_markdown(
+            metadados,
+            [{"role": "user", "content": "Pergunta de teste"}],
+        )
+        dados = {
+            "infosiga": gpd.GeoDataFrame(
+                {"valor": [1]}, geometry=gpd.points_from_xy([-46.63], [-23.55]), crs=4326
+            ),
+            "ssp": pd.DataFrame(),
+            "noticias": pd.DataFrame(),
+        }
+        pacote = pacote_zip(dados, metadados, relatorio)
+        self.assertTrue(pacote.startswith(b"PK"))
+        self.assertIn("São Paulo", relatorio)
+
+
+if __name__ == "__main__":
+    unittest.main()

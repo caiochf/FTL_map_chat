@@ -51,6 +51,13 @@ def _run_app() -> None:
     import streamlit as st
     from streamlit_folium import st_folium
 
+    from rag_mapa.evidence import (
+        FONTES_DADOS,
+        LIMITACOES,
+        metadados_analise,
+        pacote_zip,
+        relatorio_markdown,
+    )
     from rag_mapa.filters import filtrar_infosiga, filtrar_noticias, filtrar_ssp
     from rag_mapa.map_visuals import (
         adicionar_visualizacao,
@@ -996,6 +1003,29 @@ Nova pergunta do usuário: {pergunta}
         st.caption(f"Classificador: `{classifier_model}`")
         st.caption(f"Chat: `{model_name}`")
 
+        with st.expander("Sobre o projeto", expanded=False):
+            st.markdown(
+                """
+                O **Atlas SP** transforma uma seleção espacial em uma consulta
+                integrada a dados públicos. O diferencial é combinar, no mesmo
+                recorte, dados pontuais, estatísticas municipais e notícias,
+                preservando as tabelas filtradas para consultas do agente.
+
+                **Fluxo:** área no mapa → municípios → taxonomia → três fontes
+                → contexto RAG → conversa e visualização.
+                """
+            )
+
+        with st.expander("Fontes, escala e limitações", expanded=False):
+            for fonte in FONTES_DADOS:
+                st.markdown(
+                    f"**{fonte['nome']}** — {fonte['conteudo']}  \n"
+                    f"Escala: {fonte['escala']} · Período: {fonte['periodo']}"
+                )
+            st.markdown("**Limitações conhecidas**")
+            for limitacao in LIMITACOES:
+                st.markdown(f"- {limitacao}")
+
     titulo, acao = st.columns([7, 1])
     status_classe = "system-status" if chave_api else "system-status system-status--offline"
     status_texto = "Gemini configurado · streaming" if chave_api else "Gemini não configurado"
@@ -1232,6 +1262,59 @@ Nova pergunta do usuário: {pergunta}
                     unsafe_allow_html=True,
                 )
 
+                with st.expander("Exportar análise", expanded=False):
+                    st.caption(
+                        "O pacote contém o recorte original do RAG, sem os filtros "
+                        "que alteram apenas a visualização do mapa."
+                    )
+                    primeira_pergunta = next(
+                        (
+                            mensagem["content"]
+                            for mensagem in st.session_state.mensagens
+                            if mensagem.get("role") == "user"
+                        ),
+                        "",
+                    )
+                    manifesto = metadados_analise(
+                        municipios=st.session_state.municipios_nomes,
+                        anos=st.session_state.anos_selecionados,
+                        topico=st.session_state.topico,
+                        contagens=st.session_state.contagens,
+                        uso_tokens=st.session_state.uso_tokens,
+                        pergunta_inicial=primeira_pergunta,
+                    )
+                    relatorio = relatorio_markdown(
+                        manifesto,
+                        st.session_state.mensagens,
+                    )
+                    st.download_button(
+                        "Baixar relatório",
+                        data=relatorio.encode("utf-8"),
+                        file_name="atlas_sp_relatorio.md",
+                        mime="text/markdown",
+                        use_container_width=True,
+                    )
+                    if st.button(
+                        "Preparar dados para download",
+                        key="preparar_exportacao",
+                        use_container_width=True,
+                    ):
+                        with st.spinner("Gerando pacote do recorte..."):
+                            st.session_state.pacote_exportacao = pacote_zip(
+                                st.session_state.dados_filtrados,
+                                manifesto,
+                                relatorio,
+                            )
+                    if st.session_state.get("pacote_exportacao"):
+                        st.download_button(
+                            "Baixar dados e evidências (.zip)",
+                            data=st.session_state.pacote_exportacao,
+                            file_name="atlas_sp_recorte.zip",
+                            mime="application/zip",
+                            type="primary",
+                            use_container_width=True,
+                        )
+
                 with st.expander("Filtros detalhados do mapa", expanded=False):
                     config_atual = st.session_state.visualizacao_mapa or configuracao_padrao(
                         st.session_state.anos_selecionados
@@ -1355,6 +1438,35 @@ Nova pergunta do usuário: {pergunta}
             with st.container(border=True):
                 st.markdown("#### Faça sua primeira pergunta")
                 st.caption("O Gemini classificará a pergunta e aplicará os filtros do notebook.")
+                st.caption("Perguntas para uma demonstração rápida")
+                exemplo1, exemplo2, exemplo3 = st.columns(3)
+                exemplos = (
+                    (
+                        exemplo1,
+                        "Sinistros",
+                        "Analise os acidentes de trânsito no período selecionado, "
+                        "destaque os padrões mais importantes e compare os anos.",
+                    ),
+                    (
+                        exemplo2,
+                        "Roubos",
+                        "Compare os roubos entre os municípios selecionados e "
+                        "indique onde ocorreu a maior concentração.",
+                    ),
+                    (
+                        exemplo3,
+                        "Drogas",
+                        "Resuma as ocorrências e notícias sobre drogas e entorpecentes "
+                        "nesta região, citando diferenças entre os anos.",
+                    ),
+                )
+                for coluna, rotulo, pergunta_exemplo in exemplos:
+                    if coluna.button(
+                        rotulo,
+                        key=f"exemplo_{rotulo.lower()}",
+                        use_container_width=True,
+                    ):
+                        st.session_state.pergunta_inicial = pergunta_exemplo
                 pergunta_inicial = st.text_area(
                     "Pergunta",
                     placeholder="Ex.: Quero saber quantas batidas de carro houve.",
@@ -1464,6 +1576,7 @@ Nova pergunta do usuário: {pergunta}
                 key="entrada_chat",
             )
             if nova_pergunta:
+                st.session_state.pop("pacote_exportacao", None)
                 st.session_state.mensagens.append({"role": "user", "content": nova_pergunta})
                 try:
                     with chat_area:
