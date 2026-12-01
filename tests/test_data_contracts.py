@@ -7,7 +7,11 @@ import geopandas as gpd
 import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
-from rag_mapa.map_visuals import atualizar_configuracao, modos_permitidos
+from rag_mapa.map_visuals import (
+    atualizar_configuracao,
+    limites_visualizacao,
+    modos_permitidos,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +103,56 @@ class DataContractTests(unittest.TestCase):
             municipios_validos=["São Paulo"],
         )
         self.assertEqual(config["modo"], "calor")
+
+    def test_visualization_bounds_expand_a_single_point(self) -> None:
+        municipios = gpd.GeoDataFrame(
+            {"NM_MUN": ["São Paulo"]},
+            geometry=gpd.points_from_xy([-46.63], [-23.55]).buffer(0.1),
+            crs=4326,
+        )
+        dados = {
+            "infosiga": gpd.GeoDataFrame(
+                {"valor": [1]},
+                geometry=gpd.points_from_xy([-46.63], [-23.55]),
+                crs=4326,
+            ),
+            "ssp": pd.DataFrame(),
+            "noticias": pd.DataFrame(),
+        }
+        limites = limites_visualizacao(
+            "infosiga",
+            "pontos",
+            dados,
+            municipios,
+            {"municipios": []},
+        )
+        self.assertIsNotNone(limites)
+        self.assertGreater(limites[1][0] - limites[0][0], 0.02)
+        self.assertGreater(limites[1][1] - limites[0][1], 0.02)
+
+    def test_visualization_bounds_follow_filtered_municipality(self) -> None:
+        municipios = gpd.GeoDataFrame(
+            {"NM_MUN": ["A", "B"]},
+            geometry=gpd.points_from_xy([-46.6, -48.0], [-23.5, -22.0]).buffer(0.1),
+            crs=4326,
+        )
+        dados = {
+            "infosiga": gpd.GeoDataFrame(geometry=[], crs=4326),
+            "ssp": pd.DataFrame(
+                {"MUNICIPIO": ["A"], "quantidade": [12], "ANO": [2026], "MES": [1]}
+            ),
+            "noticias": pd.DataFrame(),
+        }
+        limites = limites_visualizacao(
+            "ssp",
+            "municipios",
+            dados,
+            municipios,
+            {"municipios": ["A"]},
+        )
+        self.assertIsNotNone(limites)
+        longitude_central = (limites[0][1] + limites[1][1]) / 2
+        self.assertAlmostEqual(longitude_central, -46.6, places=1)
 
 
 if __name__ == "__main__":

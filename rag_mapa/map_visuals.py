@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 import folium
@@ -307,6 +308,60 @@ def _adicionar_municipios(
     ).add_to(mapa)
 
 
+def _limites_com_margem(
+    frame: gpd.GeoDataFrame,
+    *,
+    extensao_minima: float = 0.02,
+    margem: float = 0.08,
+) -> list[list[float]] | None:
+    """Converte geometrias em limites WGS84 sem gerar zoom extremo."""
+    if frame.empty or "geometry" not in frame.columns:
+        return None
+    geometrias = frame[frame.geometry.notna() & ~frame.geometry.is_empty]
+    if geometrias.empty:
+        return None
+    oeste, sul, leste, norte = map(float, geometrias.to_crs(epsg=4326).total_bounds)
+    if not all(isfinite(valor) for valor in (oeste, sul, leste, norte)):
+        return None
+
+    centro_x = (oeste + leste) / 2
+    centro_y = (sul + norte) / 2
+    largura = max(leste - oeste, extensao_minima)
+    altura = max(norte - sul, extensao_minima)
+    margem_x = max(largura * margem, 0.004)
+    margem_y = max(altura * margem, 0.004)
+    return [
+        [centro_y - altura / 2 - margem_y, centro_x - largura / 2 - margem_x],
+        [centro_y + altura / 2 + margem_y, centro_x + largura / 2 + margem_x],
+    ]
+
+
+def limites_visualizacao(
+    fonte: str,
+    modo: str,
+    dados: dict[str, pd.DataFrame],
+    municipios: gpd.GeoDataFrame,
+    config: dict[str, Any],
+) -> list[list[float]] | None:
+    """Calcula o enquadramento dos elementos efetivamente exibidos."""
+    if fonte == "infosiga" and modo in {"calor", "pontos"}:
+        pontos = dados["infosiga"]
+        if isinstance(pontos, gpd.GeoDataFrame) and not pontos.empty:
+            return _limites_com_margem(pontos)
+
+    contagens = _contagens_municipais(fonte, dados, municipios)
+    nomes_com_dados: list[str] = []
+    if not contagens.empty:
+        valores = pd.to_numeric(contagens, errors="coerce").fillna(0)
+        nomes_com_dados = valores[valores > 0].index.astype(str).tolist()
+
+    nomes = nomes_com_dados or [str(nome) for nome in config.get("municipios", [])]
+    if not nomes:
+        return None
+    camada = municipios[municipios["NM_MUN"].astype(str).isin(nomes)]
+    return _limites_com_margem(camada)
+
+
 def adicionar_visualizacao(
     mapa: folium.Map,
     dados: dict[str, pd.DataFrame],
@@ -342,7 +397,27 @@ def adicionar_visualizacao(
     else:
         _adicionar_municipios(mapa, fonte, filtrados, municipios)
 
+    enquadramento = limites_visualizacao(
+        fonte,
+        modo,
+        filtrados,
+        municipios,
+        config,
+    )
+    if enquadramento:
+        mapa.fit_bounds(
+            enquadramento,
+            padding=(28, 28),
+            max_zoom=12,
+        )
+
     folium.LayerControl(collapsed=True).add_to(mapa)
     resumo = _resumo_filtrados(filtrados, config)
-    resumo.update({"fonte_exibida": fonte, "modo_exibido": modo})
+    resumo.update(
+        {
+            "fonte_exibida": fonte,
+            "modo_exibido": modo,
+            "enquadramento": enquadramento,
+        }
+    )
     return resumo
