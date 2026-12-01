@@ -81,6 +81,8 @@ def _run_app() -> None:
         atualizar_configuracao,
         configuracao_padrao,
         filtrar_visualizacao,
+        fonte_tem_posicao_exata,
+        modos_permitidos,
         opcoes_visualizacao,
         resumo_visualizacao,
     )
@@ -651,6 +653,10 @@ Essa é a taxonomia
                         "modo": {
                             "type": "string",
                             "enum": ["automatico", "calor", "pontos", "municipios"],
+                            "description": (
+                                "Calor e pontos exigem coordenadas exatas e só podem ser "
+                                "usados com Infosiga. SSP e notícias usam municípios."
+                            ),
                         },
                         **propriedades_filtros,
                     },
@@ -989,7 +995,10 @@ Nova pergunta do usuário: {pergunta}
         )
 
     def reiniciar() -> None:
+        chave_digitada = st.session_state.get("gemini_api_key_input", "")
         st.session_state.clear()
+        if chave_digitada:
+            st.session_state.gemini_api_key_input = chave_digitada
         st.rerun()
 
     defaults = {
@@ -1082,6 +1091,8 @@ Nova pergunta do usuário: {pergunta}
             config_rapida = st.session_state.visualizacao_mapa or configuracao_padrao(
                 st.session_state.anos_selecionados
             )
+            fonte_rapida = config_rapida.get("fonte", "auto")
+            permite_posicao_exata = fonte_tem_posicao_exata(fonte_rapida)
             revisao_rapida = st.session_state.mapa_nonce
             auto_col, calor_col, pontos_col, municipios_col = st.columns(4)
             if auto_col.button(
@@ -1098,6 +1109,12 @@ Nova pergunta do usuário: {pergunta}
                 "Calor",
                 key=f"plot_calor_{revisao_rapida}",
                 use_container_width=True,
+                disabled=not permite_posicao_exata,
+                help=(
+                    "Disponível somente para dados com latitude e longitude."
+                    if not permite_posicao_exata
+                    else "Exibe a densidade dos pontos do Infosiga."
+                ),
             ):
                 st.session_state.visualizacao_mapa = {
                     **config_rapida,
@@ -1110,6 +1127,12 @@ Nova pergunta do usuário: {pergunta}
                 "Pontos",
                 key=f"plot_pontos_{revisao_rapida}",
                 use_container_width=True,
+                disabled=not permite_posicao_exata,
+                help=(
+                    "Disponível somente para dados com latitude e longitude."
+                    if not permite_posicao_exata
+                    else "Exibe os pontos do Infosiga."
+                ),
             ):
                 st.session_state.visualizacao_mapa = {
                     **config_rapida,
@@ -1356,13 +1379,22 @@ Nova pergunta do usuário: {pergunta}
                         format_func=rotulos_fontes.get,
                         key=f"fonte_mapa_{revisao}",
                     )
+                    modos_ui = list(modos_permitidos(fonte_ui))
+                    modo_atual = config_atual.get("modo", "automatico")
+                    if modo_atual not in modos_ui:
+                        modo_atual = "municipios"
                     modo_ui = st.selectbox(
                         "Modo",
-                        list(rotulos_modos),
-                        index=list(rotulos_modos).index(config_atual.get("modo", "automatico")),
+                        modos_ui,
+                        index=modos_ui.index(modo_atual),
                         format_func=rotulos_modos.get,
-                        key=f"modo_mapa_{revisao}",
+                        key=f"modo_mapa_{revisao}_{fonte_ui}",
                     )
+                    if not fonte_tem_posicao_exata(fonte_ui):
+                        st.caption(
+                            "Esta fonte é agregada por município; mapas de calor e "
+                            "pontos exigem latitude e longitude e foram desabilitados."
+                        )
                     anos_ui = st.multiselect(
                         "Anos exibidos",
                         st.session_state.anos_selecionados,

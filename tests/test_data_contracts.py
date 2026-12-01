@@ -7,6 +7,7 @@ import geopandas as gpd
 import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
+from rag_mapa.map_visuals import atualizar_configuracao, modos_permitidos
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +79,26 @@ class DataContractTests(unittest.TestCase):
         pacote = pacote_zip(dados, metadados, relatorio)
         self.assertTrue(pacote.startswith(b"PK"))
         self.assertIn("São Paulo", relatorio)
+
+    def test_aggregated_sources_reject_exact_position_modes(self) -> None:
+        for fonte in ("ssp", "noticias"):
+            self.assertEqual(modos_permitidos(fonte), ("automatico", "municipios"))
+            config = atualizar_configuracao(
+                {},
+                {"fonte": fonte, "modo": "pontos"},
+                anos_validos=[2026],
+                municipios_validos=["São Paulo"],
+            )
+            self.assertEqual(config["modo"], "municipios")
+
+    def test_infosiga_accepts_exact_position_modes(self) -> None:
+        config = atualizar_configuracao(
+            {},
+            {"fonte": "infosiga", "modo": "calor"},
+            anos_validos=[2026],
+            municipios_validos=["São Paulo"],
+        )
+        self.assertEqual(config["modo"], "calor")
 
 
 if __name__ == "__main__":

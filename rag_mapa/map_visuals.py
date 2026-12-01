@@ -12,7 +12,20 @@ import pandas as pd
 
 FONTES = ("auto", "infosiga", "ssp", "noticias")
 MODOS = ("automatico", "calor", "pontos", "municipios")
+FONTES_SEM_POSICAO_EXATA = ("ssp", "noticias")
 GRAVIDADES = ("fatal", "grave", "leve", "ileso")
+
+
+def fonte_tem_posicao_exata(fonte: str) -> bool:
+    """Informa se a fonte pode sustentar mapas de calor ou de pontos."""
+    return fonte not in FONTES_SEM_POSICAO_EXATA
+
+
+def modos_permitidos(fonte: str) -> tuple[str, ...]:
+    """Retorna modos compatíveis com a granularidade espacial da fonte."""
+    if fonte_tem_posicao_exata(fonte):
+        return MODOS
+    return ("automatico", "municipios")
 
 
 def configuracao_padrao(anos: list[int] | tuple[int, ...] = ()) -> dict[str, Any]:
@@ -53,7 +66,13 @@ def atualizar_configuracao(
     fonte = str(argumentos.get("fonte", nova["fonte"])).lower()
     modo = str(argumentos.get("modo", nova["modo"])).lower()
     nova["fonte"] = fonte if fonte in FONTES else "auto"
-    nova["modo"] = modo if modo in MODOS else "automatico"
+    permitidos = modos_permitidos(nova["fonte"])
+    if modo in permitidos:
+        nova["modo"] = modo
+    elif not fonte_tem_posicao_exata(nova["fonte"]):
+        nova["modo"] = "municipios"
+    else:
+        nova["modo"] = "automatico"
 
     listas_texto = {
         "municipios": set(municipios_validos),
@@ -288,30 +307,6 @@ def _adicionar_municipios(
     ).add_to(mapa)
 
 
-def _adicionar_noticias(
-    mapa: folium.Map,
-    frame: pd.DataFrame,
-    municipios: gpd.GeoDataFrame,
-) -> None:
-    if frame.empty:
-        return
-    contagens = frame.groupby("municipios_sp_relacionados").size()
-    centros = municipios.to_crs(epsg=31983).copy()
-    centros["geometry"] = centros.geometry.centroid
-    centros = centros.to_crs(epsg=4326)
-    for _, linha in centros[centros["NM_MUN"].isin(contagens.index)].iterrows():
-        quantidade = int(contagens.get(linha["NM_MUN"], 0))
-        folium.CircleMarker(
-            location=[linha.geometry.y, linha.geometry.x],
-            radius=min(5 + quantidade**0.5, 16),
-            color="#b9680d",
-            fill=True,
-            fill_color="#d98218",
-            fill_opacity=0.72,
-            tooltip=f"{linha['NM_MUN']}: {quantidade} notícia(s)",
-        ).add_to(mapa)
-
-
 def adicionar_visualizacao(
     mapa: folium.Map,
     dados: dict[str, pd.DataFrame],
@@ -329,7 +324,7 @@ def adicionar_visualizacao(
     modo = config.get("modo", "automatico")
     if modo == "automatico":
         modo = "calor" if fonte == "infosiga" else "municipios"
-    if fonte == "ssp":
+    if not fonte_tem_posicao_exata(fonte):
         modo = "municipios"
 
     if fonte == "infosiga" and modo in {"calor", "pontos"}:
@@ -344,8 +339,6 @@ def adicionar_visualizacao(
             ).add_to(mapa)
         elif pontos:
             FastMarkerCluster(pontos, name="Sinistros").add_to(mapa)
-    elif fonte == "noticias" and modo == "pontos":
-        _adicionar_noticias(mapa, filtrados["noticias"], municipios)
     else:
         _adicionar_municipios(mapa, fonte, filtrados, municipios)
 

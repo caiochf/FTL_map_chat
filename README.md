@@ -2,6 +2,8 @@
 
 [![Validar aplicação](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml/badge.svg)](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml)
 
+**Aplicação online:** [Acessar o Atlas SP](https://atlas-sp-chat.streamlit.app/)
+
 Aplicação web local para consultar dados de segurança pública de São Paulo a
 partir de um recorte desenhado no mapa. O fluxo: a pergunta é classificada em uma taxonomia, as três fontes são
 filtradas por município, ano e tópico, e o contexto resultante é enviado ao
