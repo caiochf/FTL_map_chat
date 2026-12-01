@@ -946,7 +946,7 @@ Essa é a taxonomia
         pergunta: str,
         contexto: str,
     ) -> tuple[Iterator[str], dict[str, Any]]:
-        entrada = f"""De acordo com {pergunta}, responda ao usuário, de acordo com o contexto e de maneira resumida.
+        entrada = f"""Responda à {pergunta} do usuário, de acordo com o contexto e de maneira resumida.
 
 Contexto agregado das fontes já filtradas:
 {contexto}
