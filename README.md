@@ -138,7 +138,7 @@ python main.py
 O navegador será aberto automaticamente. Para encerrar, pressione `Ctrl+C` no
 terminal.
 
-## Roteiro rápido de demonstração
+## Roteiro rápido
 
 1. Desenhe uma região que contenha ao menos um município.
 2. Marque um ou mais anos.
