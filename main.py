@@ -133,7 +133,7 @@ def _run_app() -> None:
             background:
                 linear-gradient(180deg,#eef2f5 0,#f4f6f8 190px,#f4f6f8 100%);
         }
-        .block-container { max-width:1280px; padding:1rem 1.5rem 2rem; }
+        .block-container { max-width:1280px; padding:4.5rem 1.5rem 2rem; }
         header[data-testid="stHeader"] { background:rgba(244,246,248,.92); border-bottom:1px solid rgba(220,226,232,.8); }
         [data-testid="stSidebar"] { background:var(--monitor-surface); border-right:1px solid var(--monitor-border); }
         [data-testid="stSidebarCollapsedControl"] button,
@@ -236,7 +236,7 @@ def _run_app() -> None:
         iframe { border:1px solid var(--monitor-border); border-radius:8px; box-shadow:0 2px 12px rgba(23,32,43,.08); }
         hr { border-color:var(--monitor-border) !important; }
         @media (max-width:768px) {
-            .block-container { padding:1rem; }
+            .block-container { padding:4.25rem 1rem 1.5rem; }
             .topbar { align-items:flex-start; flex-wrap:wrap; }
             .topbar .product-description { width:100%; order:3; }
             .topbar .system-status { margin-left:0; }
