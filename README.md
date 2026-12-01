@@ -25,7 +25,7 @@ Gemini para uma conversa encadeada.
 - relatório da conversa e pacote ZIP com os dados filtrados;
 - testes automáticos de integridade executados pelo GitHub Actions.
 
-## Diferencial do projeto
+## O projeto
 
 O mapa não funciona apenas como ilustração: ele é a entrada espacial da
 consulta. O recorte desenhado é relacionado aos municípios, aplicado de forma
