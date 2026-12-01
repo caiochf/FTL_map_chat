@@ -85,6 +85,7 @@ def _run_app() -> None:
         modos_permitidos,
         opcoes_visualizacao,
         resumo_visualizacao,
+        visualizacao_tem_resultado,
     )
 
     load_dotenv(BASE_DIR / ".env")
@@ -1093,12 +1094,42 @@ Nova pergunta do usuário: {pergunta}
             )
             fonte_rapida = config_rapida.get("fonte", "auto")
             permite_posicao_exata = fonte_tem_posicao_exata(fonte_rapida)
+            config_auto = configuracao_padrao(st.session_state.anos_selecionados)
+            config_infosiga = {
+                **config_rapida,
+                "fonte": "infosiga",
+            }
+            config_municipios = {
+                **config_rapida,
+                "modo": "municipios",
+            }
+            tem_auto = visualizacao_tem_resultado(
+                st.session_state.dados_filtrados,
+                config_auto,
+                municipios_preview,
+            )
+            tem_infosiga = visualizacao_tem_resultado(
+                st.session_state.dados_filtrados,
+                config_infosiga,
+                municipios_preview,
+            )
+            tem_municipios = visualizacao_tem_resultado(
+                st.session_state.dados_filtrados,
+                config_municipios,
+                municipios_preview,
+            )
             revisao_rapida = st.session_state.mapa_nonce
             auto_col, calor_col, pontos_col, municipios_col = st.columns(4)
             if auto_col.button(
                 "Automático",
                 key=f"plot_auto_{revisao_rapida}",
                 use_container_width=True,
+                disabled=not tem_auto,
+                help=(
+                    "Nenhuma fonte possui registros para este recorte."
+                    if not tem_auto
+                    else "Seleciona automaticamente uma fonte e um modo compatíveis."
+                ),
             ):
                 st.session_state.visualizacao_mapa = configuracao_padrao(
                     st.session_state.anos_selecionados
@@ -1109,11 +1140,15 @@ Nova pergunta do usuário: {pergunta}
                 "Calor",
                 key=f"plot_calor_{revisao_rapida}",
                 use_container_width=True,
-                disabled=not permite_posicao_exata,
+                disabled=not permite_posicao_exata or not tem_infosiga,
                 help=(
                     "Disponível somente para dados com latitude e longitude."
                     if not permite_posicao_exata
-                    else "Exibe a densidade dos pontos do Infosiga."
+                    else (
+                        "Nenhum registro do Infosiga corresponde aos filtros atuais."
+                        if not tem_infosiga
+                        else "Exibe a densidade dos pontos do Infosiga."
+                    )
                 ),
             ):
                 st.session_state.visualizacao_mapa = {
@@ -1127,11 +1162,15 @@ Nova pergunta do usuário: {pergunta}
                 "Pontos",
                 key=f"plot_pontos_{revisao_rapida}",
                 use_container_width=True,
-                disabled=not permite_posicao_exata,
+                disabled=not permite_posicao_exata or not tem_infosiga,
                 help=(
                     "Disponível somente para dados com latitude e longitude."
                     if not permite_posicao_exata
-                    else "Exibe os pontos do Infosiga."
+                    else (
+                        "Nenhum registro do Infosiga corresponde aos filtros atuais."
+                        if not tem_infosiga
+                        else "Exibe os pontos do Infosiga."
+                    )
                 ),
             ):
                 st.session_state.visualizacao_mapa = {
@@ -1145,6 +1184,12 @@ Nova pergunta do usuário: {pergunta}
                 "Municípios",
                 key=f"plot_municipios_{revisao_rapida}",
                 use_container_width=True,
+                disabled=not tem_municipios,
+                help=(
+                    "Nenhum registro corresponde aos filtros atuais."
+                    if not tem_municipios
+                    else "Agrupa os resultados por município."
+                ),
             ):
                 st.session_state.visualizacao_mapa = {
                     **config_rapida,
@@ -1445,30 +1490,41 @@ Nova pergunta do usuário: {pergunta}
                         default=config_atual.get("fontes_noticias", []),
                         key=f"fontes_noticias_mapa_{revisao}",
                     )
+                    config_candidata = atualizar_configuracao(
+                        config_atual,
+                        {
+                            "fonte": fonte_ui,
+                            "modo": modo_ui,
+                            "anos": anos_ui,
+                            "municipios": municipios_ui,
+                            "turnos": turnos_ui,
+                            "dias": dias_ui,
+                            "tipos_via": tipos_via_ui,
+                            "gravidades": gravidades_ui,
+                            "meses": meses_ui,
+                            "fontes_noticias": fontes_noticias_ui,
+                        },
+                        anos_validos=st.session_state.anos_selecionados,
+                        municipios_validos=st.session_state.municipios_nomes,
+                    )
+                    tem_resultado = visualizacao_tem_resultado(
+                        st.session_state.dados_filtrados,
+                        config_candidata,
+                        municipios_preview,
+                    )
+                    if not tem_resultado:
+                        st.warning(
+                            "Nenhum registro corresponde a esta combinação de filtros."
+                        )
                     aplicar_col, limpar_col = st.columns(2)
                     if aplicar_col.button(
                         "Aplicar filtros",
                         type="primary",
                         key=f"aplicar_mapa_{revisao}",
                         use_container_width=True,
+                        disabled=not tem_resultado,
                     ):
-                        st.session_state.visualizacao_mapa = atualizar_configuracao(
-                            config_atual,
-                            {
-                                "fonte": fonte_ui,
-                                "modo": modo_ui,
-                                "anos": anos_ui,
-                                "municipios": municipios_ui,
-                                "turnos": turnos_ui,
-                                "dias": dias_ui,
-                                "tipos_via": tipos_via_ui,
-                                "gravidades": gravidades_ui,
-                                "meses": meses_ui,
-                                "fontes_noticias": fontes_noticias_ui,
-                            },
-                            anos_validos=st.session_state.anos_selecionados,
-                            municipios_validos=st.session_state.municipios_nomes,
-                        )
+                        st.session_state.visualizacao_mapa = config_candidata
                         st.session_state.mapa_nonce += 1
                         st.rerun()
                     if limpar_col.button(

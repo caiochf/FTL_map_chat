@@ -11,6 +11,7 @@ from rag_mapa.map_visuals import (
     atualizar_configuracao,
     limites_visualizacao,
     modos_permitidos,
+    visualizacao_tem_resultado,
 )
 
 
@@ -153,6 +154,56 @@ class DataContractTests(unittest.TestCase):
         self.assertIsNotNone(limites)
         longitude_central = (limites[0][1] + limites[1][1]) / 2
         self.assertAlmostEqual(longitude_central, -46.6, places=1)
+
+    def test_result_availability_respects_selected_source_and_filters(self) -> None:
+        municipios = gpd.GeoDataFrame(
+            {"NM_MUN": ["A", "B"]},
+            geometry=gpd.points_from_xy([-46.6, -48.0], [-23.5, -22.0]).buffer(0.1),
+            crs=4326,
+        )
+        dados = {
+            "infosiga": gpd.GeoDataFrame(geometry=[], crs=4326),
+            "ssp": pd.DataFrame(
+                {"MUNICIPIO": ["A"], "quantidade": [12], "ANO": [2026], "MES": [1]}
+            ),
+            "noticias": pd.DataFrame(),
+        }
+        self.assertFalse(
+            visualizacao_tem_resultado(
+                dados,
+                {**configuracao_padrao_teste(), "fonte": "infosiga"},
+                municipios,
+            )
+        )
+        self.assertTrue(
+            visualizacao_tem_resultado(
+                dados,
+                {**configuracao_padrao_teste(), "fonte": "ssp", "municipios": ["A"]},
+                municipios,
+            )
+        )
+        self.assertFalse(
+            visualizacao_tem_resultado(
+                dados,
+                {**configuracao_padrao_teste(), "fonte": "ssp", "municipios": ["B"]},
+                municipios,
+            )
+        )
+
+
+def configuracao_padrao_teste() -> dict[str, object]:
+    return {
+        "fonte": "auto",
+        "modo": "automatico",
+        "anos": [2026],
+        "municipios": [],
+        "turnos": [],
+        "dias": [],
+        "tipos_via": [],
+        "gravidades": [],
+        "meses": [],
+        "fontes_noticias": [],
+    }
 
 
 if __name__ == "__main__":

@@ -199,6 +199,20 @@ def filtrar_visualizacao(
     }
 
 
+def visualizacao_tem_resultado(
+    dados: dict[str, pd.DataFrame],
+    config: dict[str, Any],
+    municipios: gpd.GeoDataFrame,
+) -> bool:
+    """Informa se a fonte escolhida possui ao menos um registro após os filtros."""
+    filtrados = filtrar_visualizacao(dados, config, municipios)
+    fonte = config.get("fonte", "auto")
+    if fonte == "auto":
+        return any(not frame.empty for frame in filtrados.values())
+    frame = filtrados.get(fonte)
+    return frame is not None and not frame.empty
+
+
 def resumo_visualizacao(
     dados: dict[str, pd.DataFrame],
     config: dict[str, Any],
