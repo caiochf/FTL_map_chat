@@ -8,10 +8,10 @@ The first executable version of the workflow described in `Notebook.ipynb` is
 available in `main.py`. The left half of the interface contains the map; the
 upper-right section displays the parameters; and the lower-right section
 contains the chat. You can draw one region at a time, select one or more years
-between 2023 and 2026, choose the response language, and continue the
-conversation with Gemini using the same area of interest. Data, field names,
-and taxonomic classifications remain in Portuguese; only the response text
-uses the selected language.
+between 2023 and 2026, choose the page and response language, and continue the
+conversation with Gemini using the same area of interest. The interface and
+response text use the selected language; data, field names, and taxonomic
+classifications remain in Portuguese.
 
 ### Setup
 

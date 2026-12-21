@@ -286,6 +286,7 @@ def _adicionar_municipios(
     fonte: str,
     dados: dict[str, pd.DataFrame],
     municipios: gpd.GeoDataFrame,
+    rotulos: dict[str, str],
 ) -> None:
     contagens = _contagens_municipais(fonte, dados, municipios)
     if contagens.empty:
@@ -314,10 +315,11 @@ def _adicionar_municipios(
 
     folium.GeoJson(
         camada.to_crs(epsg=4326),
-        name=f"Distribuição municipal — {fonte}",
+        name=rotulos["distribuicao_municipal"].format(source=fonte),
         style_function=estilo,
         tooltip=folium.GeoJsonTooltip(
-            fields=["NM_MUN", "registros"], aliases=["Município", "Registros"]
+            fields=["NM_MUN", "registros"],
+            aliases=[rotulos["municipio"], rotulos["registros"]],
         ),
     ).add_to(mapa)
 
@@ -381,8 +383,17 @@ def adicionar_visualizacao(
     dados: dict[str, pd.DataFrame],
     config: dict[str, Any],
     municipios: gpd.GeoDataFrame,
+    rotulos: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Adiciona a camada solicitada e devolve as contagens exibidas."""
+    rotulos = {
+        "distribuicao_municipal": "Distribuição municipal — {source}",
+        "municipio": "Município",
+        "registros": "Registros",
+        "densidade_sinistros": "Densidade de sinistros",
+        "sinistros": "Sinistros",
+        **(rotulos or {}),
+    }
     filtrados = filtrar_visualizacao(dados, config, municipios)
     fonte = config.get("fonte", "auto")
     if fonte == "auto":
@@ -401,15 +412,15 @@ def adicionar_visualizacao(
         if pontos and modo == "calor":
             HeatMap(
                 pontos,
-                name="Densidade de sinistros",
+                name=rotulos["densidade_sinistros"],
                 radius=15,
                 blur=18,
                 min_opacity=0.25,
             ).add_to(mapa)
         elif pontos:
-            FastMarkerCluster(pontos, name="Sinistros").add_to(mapa)
+            FastMarkerCluster(pontos, name=rotulos["sinistros"]).add_to(mapa)
     else:
-        _adicionar_municipios(mapa, fonte, filtrados, municipios)
+        _adicionar_municipios(mapa, fonte, filtrados, municipios, rotulos)
 
     enquadramento = limites_visualizacao(
         fonte,

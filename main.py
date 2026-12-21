@@ -70,7 +70,6 @@ def _run_app() -> None:
 
     from rag_mapa.evidence import (
         FONTES_DADOS,
-        LIMITACOES,
         metadados_analise,
         pacote_zip,
         relatorio_markdown,
@@ -81,6 +80,7 @@ def _run_app() -> None:
         IDIOMA_PADRAO,
         instrucao_idioma,
         rotulo_idioma,
+        traduzir,
     )
     from rag_mapa.map_visuals import (
         adicionar_visualizacao,
@@ -97,9 +97,13 @@ def _run_app() -> None:
     load_dotenv(BASE_DIR / ".env")
     model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     classifier_model = os.getenv("GEMINI_CLASSIFIER_MODEL", "gemini-3.1-flash-lite")
+    idioma_ui = st.session_state.get("idioma_resposta", IDIOMA_PADRAO)
+
+    def t(chave: str, **valores: object) -> str:
+        return traduzir(chave, idioma_ui, **valores)
 
     st.set_page_config(
-        page_title="Atlas SP | RAG geoespacial",
+        page_title=t("page.title"),
         page_icon=":material/monitoring:",
         layout="wide",
         initial_sidebar_state="collapsed",
@@ -1021,7 +1025,9 @@ Nova pergunta do usuário: {pergunta}
 
     def reiniciar() -> None:
         chave_digitada = st.session_state.get("gemini_api_key_input", "")
+        idioma_escolhido = st.session_state.get("idioma_resposta", IDIOMA_PADRAO)
         st.session_state.clear()
+        st.session_state.idioma_resposta = idioma_escolhido
         if chave_digitada:
             st.session_state.gemini_api_key_input = chave_digitada
         st.rerun()
@@ -1041,59 +1047,71 @@ Nova pergunta do usuário: {pergunta}
 
     chave_ambiente = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
     with st.sidebar:
-        st.subheader("Configuração do Gemini")
+        idioma_ui = st.selectbox(
+            t("language.label"),
+            options=list(IDIOMAS_RESPOSTA),
+            format_func=rotulo_idioma,
+            key="idioma_resposta",
+            help=t("language.help"),
+        )
+        st.subheader(t("gemini.settings"))
         if chave_ambiente:
-            st.success("Chave carregada do ambiente")
+            st.success(t("gemini.key_loaded"))
             chave_api = chave_ambiente
         else:
             chave_api = st.text_input(
-                "Chave da API Gemini",
+                t("gemini.api_key"),
                 type="password",
                 key="gemini_api_key_input",
-                help="A chave fica apenas nesta sessão e não é gravada em arquivo.",
+                help=t("gemini.api_key_help"),
             )
-        st.caption(f"Classificador: `{classifier_model}`")
+        st.caption(f"{t('gemini.classifier')}: `{classifier_model}`")
         st.caption(f"Chat: `{model_name}`")
 
-        with st.expander("Sobre o projeto", expanded=False):
-            st.markdown(
-                """
-                O **Atlas SP** transforma uma seleção espacial em uma consulta
-                integrada a dados públicos. O diferencial é combinar, no mesmo
-                recorte, dados pontuais, estatísticas municipais e notícias,
-                preservando as tabelas filtradas para consultas do agente.
+        with st.expander(t("about.title"), expanded=False):
+            st.markdown(t("about.body"))
 
-                **Fluxo:** área no mapa → municípios → taxonomia → três fontes
-                → contexto RAG → conversa e visualização.
-                """
-            )
-
-        with st.expander("Fontes, escala e limitações", expanded=False):
+        with st.expander(t("sources.title"), expanded=False):
+            chaves_fontes = {
+                "Infosiga": ("source.infosiga", "scale.point"),
+                "SSP-SP": ("source.ssp", "scale.municipality_month"),
+                "Notícias": ("source.news", "scale.document"),
+                "IBGE": ("source.ibge", "scale.municipality"),
+            }
             for fonte in FONTES_DADOS:
+                chave_conteudo, chave_escala = chaves_fontes[fonte["nome"]]
                 st.markdown(
-                    f"**{fonte['nome']}** — {fonte['conteudo']}  \n"
-                    f"Escala: {fonte['escala']} · Período: {fonte['periodo']}"
+                    f"**{fonte['nome']}** — {t(chave_conteudo)}  \n"
+                    f"{t('sources.scale')}: {t(chave_escala)} · "
+                    f"{t('sources.period')}: {fonte['periodo']}"
                 )
-            st.markdown("**Limitações conhecidas**")
-            for limitacao in LIMITACOES:
-                st.markdown(f"- {limitacao}")
+            st.markdown(f"**{t('sources.limitations')}**")
+            chaves_limitacoes = (
+                "limitation.coverage",
+                "limitation.spatial",
+                "limitation.ssp",
+                "limitation.news",
+                "limitation.llm",
+            )
+            for chave_limitacao in chaves_limitacoes:
+                st.markdown(f"- {t(chave_limitacao)}")
 
     titulo, acao = st.columns([7, 1])
     status_classe = "system-status" if chave_api else "system-status system-status--offline"
-    status_texto = "Gemini configurado · streaming" if chave_api else "Gemini não configurado"
+    status_texto = t("header.online") if chave_api else t("header.offline")
     with titulo:
         st.markdown(
             '<div class="topbar"><h1>Atlas SP</h1>'
-            '<span class="product-description">Monitoramento geoespacial de segurança pública</span>'
+            f'<span class="product-description">{t("header.description")}</span>'
             f'<span class="{status_classe}">{status_texto}</span></div>',
             unsafe_allow_html=True,
         )
     with acao:
         if st.button(
-            "Reiniciar",
+            t("restart"),
             key="reiniciar_app",
             use_container_width=True,
-            help="Limpa seleção, filtros e conversa",
+            help=t("restart.help"),
         ):
             reiniciar()
 
@@ -1105,15 +1123,21 @@ Nova pergunta do usuário: {pergunta}
     esquerda, direita = st.columns([1.06, 0.94], gap="large", vertical_alignment="top")
 
     with esquerda:
-        st.markdown('<div class="section-kicker">Área de análise</div>', unsafe_allow_html=True)
-        st.markdown("#### Selecione a região no mapa")
+        st.markdown(
+            f'<div class="section-kicker">{t("area.section")}</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(f"#### {t('area.select')}")
         if st.session_state.etapa == "configuracao":
-            st.caption("Desenhe um polígono ou retângulo. Um novo desenho substitui o anterior.")
+            st.caption(t("area.draw"))
         else:
-            st.caption("O recorte fica bloqueado durante o chat. Use Reiniciar para escolher outra área.")
+            st.caption(t("area.locked"))
 
         if st.session_state.etapa == "chat":
-            st.markdown('<div class="section-kicker">Visualização</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="section-kicker">{t("visualization.section")}</div>',
+                unsafe_allow_html=True,
+            )
             config_rapida = st.session_state.visualizacao_mapa or configuracao_padrao(
                 st.session_state.anos_selecionados
             )
@@ -1146,14 +1170,14 @@ Nova pergunta do usuário: {pergunta}
             revisao_rapida = st.session_state.mapa_nonce
             auto_col, calor_col, pontos_col, municipios_col = st.columns(4)
             if auto_col.button(
-                "Automático",
+                t("visualization.auto"),
                 key=f"plot_auto_{revisao_rapida}",
                 use_container_width=True,
                 disabled=not tem_auto,
                 help=(
-                    "Nenhuma fonte possui registros para este recorte."
+                    t("visualization.no_sources")
                     if not tem_auto
-                    else "Seleciona automaticamente uma fonte e um modo compatíveis."
+                    else t("visualization.auto_help")
                 ),
             ):
                 st.session_state.visualizacao_mapa = configuracao_padrao(
@@ -1162,17 +1186,17 @@ Nova pergunta do usuário: {pergunta}
                 st.session_state.mapa_nonce += 1
                 st.rerun()
             if calor_col.button(
-                "Calor",
+                t("visualization.heat"),
                 key=f"plot_calor_{revisao_rapida}",
                 use_container_width=True,
                 disabled=not permite_posicao_exata or not tem_infosiga,
                 help=(
-                    "Disponível somente para dados com latitude e longitude."
+                    t("visualization.coordinates_only")
                     if not permite_posicao_exata
                     else (
-                        "Nenhum registro do Infosiga corresponde aos filtros atuais."
+                        t("visualization.no_infosiga")
                         if not tem_infosiga
-                        else "Exibe a densidade dos pontos do Infosiga."
+                        else t("visualization.heat_help")
                     )
                 ),
             ):
@@ -1184,17 +1208,17 @@ Nova pergunta do usuário: {pergunta}
                 st.session_state.mapa_nonce += 1
                 st.rerun()
             if pontos_col.button(
-                "Pontos",
+                t("visualization.points"),
                 key=f"plot_pontos_{revisao_rapida}",
                 use_container_width=True,
                 disabled=not permite_posicao_exata or not tem_infosiga,
                 help=(
-                    "Disponível somente para dados com latitude e longitude."
+                    t("visualization.coordinates_only")
                     if not permite_posicao_exata
                     else (
-                        "Nenhum registro do Infosiga corresponde aos filtros atuais."
+                        t("visualization.no_infosiga")
                         if not tem_infosiga
-                        else "Exibe os pontos do Infosiga."
+                        else t("visualization.points_help")
                     )
                 ),
             ):
@@ -1206,14 +1230,14 @@ Nova pergunta do usuário: {pergunta}
                 st.session_state.mapa_nonce += 1
                 st.rerun()
             if municipios_col.button(
-                "Municípios",
+                t("visualization.municipalities"),
                 key=f"plot_municipios_{revisao_rapida}",
                 use_container_width=True,
                 disabled=not tem_municipios,
                 help=(
-                    "Nenhum registro corresponde aos filtros atuais."
+                    t("visualization.no_results")
                     if not tem_municipios
-                    else "Agrupa os resultados por município."
+                    else t("visualization.municipalities_help")
                 ),
             ):
                 st.session_state.visualizacao_mapa = {
@@ -1244,7 +1268,7 @@ Nova pergunta do usuário: {pergunta}
         )
         folium.GeoJson(
             limite_sp,
-            name="Estado de São Paulo",
+            name=t("map.state"),
             style_function=lambda _: {
                 "color": "#22a957",
                 "weight": 2,
@@ -1255,7 +1279,7 @@ Nova pergunta do usuário: {pergunta}
         if st.session_state.regiao_geojson:
             folium.GeoJson(
                 st.session_state.regiao_geojson,
-                name="Região selecionada",
+                name=t("map.selected_region"),
                 style_function=lambda _: {
                     "color": "#d98218",
                     "weight": 3,
@@ -1268,8 +1292,10 @@ Nova pergunta do usuário: {pergunta}
         if st.session_state.etapa == "chat" and not municipios_preview.empty:
             folium.GeoJson(
                 municipios_preview[["NM_MUN", "geometry"]],
-                name="Municípios do recorte",
-                tooltip=folium.GeoJsonTooltip(fields=["NM_MUN"], aliases=["Município"]),
+                name=t("map.area_municipalities"),
+                tooltip=folium.GeoJsonTooltip(
+                    fields=["NM_MUN"], aliases=[t("map.municipality")]
+                ),
                 style_function=lambda _: {
                     "color": "#22a957",
                     "weight": 1.2,
@@ -1284,6 +1310,13 @@ Nova pergunta do usuário: {pergunta}
                 st.session_state.dados_filtrados,
                 config_mapa,
                 municipios_preview,
+                rotulos={
+                    "distribuicao_municipal": t("map.municipal_distribution"),
+                    "municipio": t("map.municipality"),
+                    "registros": t("map.records"),
+                    "densidade_sinistros": t("map.crash_density"),
+                    "sinistros": t("map.crashes"),
+                },
             )
         if st.session_state.etapa == "configuracao":
             Draw(
@@ -1317,27 +1350,30 @@ Nova pergunta do usuário: {pergunta}
 
     with direita:
         with st.container(border=True):
-            st.markdown('<div class="section-kicker">Parâmetros selecionados</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="section-kicker">{t("parameters.section")}</div>',
+                unsafe_allow_html=True,
+            )
             if st.session_state.etapa == "configuracao":
                 if st.session_state.regiao_geojson and not municipios_preview.empty:
                     nomes = sorted(municipios_preview["NM_MUN"].astype(str))
                     nomes_curto = ", ".join(nomes[:5])
                     if len(nomes) > 5:
-                        nomes_curto += f" e mais {len(nomes) - 5}"
+                        nomes_curto += f" {t('selection.more', count=len(nomes) - 5)}"
                     st.markdown(
-                        f'<div class="selection-ok"><strong>{len(nomes)} município(s):</strong> '
+                        f'<div class="selection-ok"><strong>{t("selection.count", count=len(nomes))}</strong> '
                         f'{nomes_curto}</div>',
                         unsafe_allow_html=True,
                     )
                 elif st.session_state.regiao_geojson:
-                    st.error("A região não intersecta nenhum município de São Paulo.")
+                    st.error(t("selection.no_intersection"))
                 else:
                     st.markdown(
-                        '<div class="selection-wait">Aguardando uma região no mapa.</div>',
+                        f'<div class="selection-wait">{t("selection.waiting")}</div>',
                         unsafe_allow_html=True,
                     )
 
-                st.caption("Anos")
+                st.caption(t("years"))
                 colunas_anos = st.columns(4)
                 anos = []
                 for coluna, ano in zip(colunas_anos, [2023, 2024, 2025, 2026]):
@@ -1348,36 +1384,35 @@ Nova pergunta do usuário: {pergunta}
                 nomes = st.session_state.municipios_nomes
                 nomes_curto = ", ".join(nomes[:4])
                 if len(nomes) > 4:
-                    nomes_curto += f" e mais {len(nomes) - 4}"
+                    nomes_curto += f" {t('selection.more', count=len(nomes) - 4)}"
                 st.markdown(
-                    f'<span class="context-pill">Área: {nomes_curto}</span>'
-                    f'<span class="context-pill">Anos: {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
-                    f'<span class="context-pill">Tópico: {st.session_state.topico}</span>'
-                    f'<span class="context-pill">Resposta: {rotulo_idioma(st.session_state.idioma_resposta)}</span>',
+                    f'<span class="context-pill">{t("pill.area")}: {nomes_curto}</span>'
+                    f'<span class="context-pill">{t("pill.years")}: {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
+                    f'<span class="context-pill">{t("pill.topic")}: {st.session_state.topico}</span>'
+                    f'<span class="context-pill">{t("pill.language")}: {rotulo_idioma(st.session_state.idioma_resposta)}</span>',
                     unsafe_allow_html=True,
                 )
                 contagens = st.session_state.contagens
                 metrica1, metrica2, metrica3 = st.columns(3)
                 metrica1.metric("Infosiga", f"{contagens['infosiga']:,}".replace(",", "."))
                 metrica2.metric("SSP", f"{contagens['ssp']:,}".replace(",", "."))
-                metrica3.metric("Notícias", f"{contagens['noticias']:,}".replace(",", "."))
+                metrica3.metric(t("metric.news"), f"{contagens['noticias']:,}".replace(",", "."))
 
                 uso = st.session_state.uso_tokens
-                texto_tokens = (
-                    f'<strong>{uso["total"]:,}</strong> tokens nesta sessão · '
-                    f'entrada {uso["entrada"]:,} · saída {uso["saida"]:,} · '
-                    f'raciocínio {uso["raciocinio"]:,}'
+                texto_tokens = t(
+                    "tokens.summary",
+                    total=f'{uso["total"]:,}',
+                    input=f'{uso["entrada"]:,}',
+                    output=f'{uso["saida"]:,}',
+                    thought=f'{uso["raciocinio"]:,}',
                 ).replace(",", ".")
                 st.markdown(
                     f'<div class="token-counter">{texto_tokens}</div>',
                     unsafe_allow_html=True,
                 )
 
-                with st.expander("Exportar análise", expanded=False):
-                    st.caption(
-                        "O pacote contém o recorte original do RAG, sem os filtros "
-                        "que alteram apenas a visualização do mapa."
-                    )
+                with st.expander(t("export.title"), expanded=False):
+                    st.caption(t("export.caption"))
                     primeira_pergunta = next(
                         (
                             mensagem["content"]
@@ -1399,18 +1434,18 @@ Nova pergunta do usuário: {pergunta}
                         st.session_state.mensagens,
                     )
                     st.download_button(
-                        "Baixar relatório",
+                        t("export.report"),
                         data=relatorio.encode("utf-8"),
                         file_name="atlas_sp_relatorio.md",
                         mime="text/markdown",
                         use_container_width=True,
                     )
                     if st.button(
-                        "Preparar dados para download",
+                        t("export.prepare"),
                         key="preparar_exportacao",
                         use_container_width=True,
                     ):
-                        with st.spinner("Gerando pacote do recorte..."):
+                        with st.spinner(t("export.preparing")):
                             st.session_state.pacote_exportacao = pacote_zip(
                                 st.session_state.dados_filtrados,
                                 manifesto,
@@ -1418,7 +1453,7 @@ Nova pergunta do usuário: {pergunta}
                             )
                     if st.session_state.get("pacote_exportacao"):
                         st.download_button(
-                            "Baixar dados e evidências (.zip)",
+                            t("export.data"),
                             data=st.session_state.pacote_exportacao,
                             file_name="atlas_sp_recorte.zip",
                             mime="application/zip",
@@ -1426,25 +1461,25 @@ Nova pergunta do usuário: {pergunta}
                             use_container_width=True,
                         )
 
-                with st.expander("Filtros detalhados do mapa", expanded=False):
+                with st.expander(t("filters.title"), expanded=False):
                     config_atual = st.session_state.visualizacao_mapa or configuracao_padrao(
                         st.session_state.anos_selecionados
                     )
                     revisao = st.session_state.mapa_nonce
                     rotulos_fontes = {
-                        "auto": "Automática",
+                        "auto": t("filters.source_auto"),
                         "infosiga": "Infosiga",
                         "ssp": "SSP",
-                        "noticias": "Notícias",
+                        "noticias": t("filters.news"),
                     }
                     rotulos_modos = {
-                        "automatico": "Automático",
-                        "calor": "Mapa de calor",
-                        "pontos": "Pontos",
-                        "municipios": "Por município",
+                        "automatico": t("filters.mode_auto"),
+                        "calor": t("filters.heatmap"),
+                        "pontos": t("visualization.points"),
+                        "municipios": t("filters.by_municipality"),
                     }
                     fonte_ui = st.selectbox(
-                        "Fonte",
+                        t("filters.source"),
                         list(rotulos_fontes),
                         index=list(rotulos_fontes).index(config_atual.get("fonte", "auto")),
                         format_func=rotulos_fontes.get,
@@ -1455,63 +1490,60 @@ Nova pergunta do usuário: {pergunta}
                     if modo_atual not in modos_ui:
                         modo_atual = "municipios"
                     modo_ui = st.selectbox(
-                        "Modo",
+                        t("filters.mode"),
                         modos_ui,
                         index=modos_ui.index(modo_atual),
                         format_func=rotulos_modos.get,
                         key=f"modo_mapa_{revisao}_{fonte_ui}",
                     )
                     if not fonte_tem_posicao_exata(fonte_ui):
-                        st.caption(
-                            "Esta fonte é agregada por município; mapas de calor e "
-                            "pontos exigem latitude e longitude e foram desabilitados."
-                        )
+                        st.caption(t("filters.aggregated_help"))
                     anos_ui = st.multiselect(
-                        "Anos exibidos",
+                        t("filters.years"),
                         st.session_state.anos_selecionados,
                         default=config_atual.get("anos") or st.session_state.anos_selecionados,
                         key=f"anos_mapa_{revisao}",
                     )
                     municipios_ui = st.multiselect(
-                        "Municípios exibidos",
+                        t("filters.municipalities"),
                         st.session_state.municipios_nomes,
                         default=config_atual.get("municipios", []),
                         key=f"municipios_mapa_{revisao}",
                     )
                     opcoes = opcoes_visualizacao(st.session_state.dados_filtrados)
                     turnos_ui = st.multiselect(
-                        "Turnos do Infosiga",
+                        t("filters.shifts"),
                         opcoes["turnos"],
                         default=config_atual.get("turnos", []),
                         key=f"turnos_mapa_{revisao}",
                     )
-                    st.caption("Filtros avançados")
+                    st.caption(t("filters.advanced"))
                     dias_ui = st.multiselect(
-                        "Dias da semana",
+                        t("filters.weekdays"),
                         opcoes["dias"],
                         default=config_atual.get("dias", []),
                         key=f"dias_mapa_{revisao}",
                     )
                     tipos_via_ui = st.multiselect(
-                        "Tipos de via",
+                        t("filters.road_types"),
                         opcoes["tipos_via"],
                         default=config_atual.get("tipos_via", []),
                         key=f"tipos_via_mapa_{revisao}",
                     )
                     gravidades_ui = st.multiselect(
-                        "Gravidades do Infosiga",
+                        t("filters.severity"),
                         ["fatal", "grave", "leve", "ileso"],
                         default=config_atual.get("gravidades", []),
                         key=f"gravidades_mapa_{revisao}",
                     )
                     meses_ui = st.multiselect(
-                        "Meses do SSP",
+                        t("filters.months"),
                         list(range(1, 13)),
                         default=config_atual.get("meses", []),
                         key=f"meses_mapa_{revisao}",
                     )
                     fontes_noticias_ui = st.multiselect(
-                        "Fontes de notícias",
+                        t("filters.news_sources"),
                         opcoes["fontes_noticias"],
                         default=config_atual.get("fontes_noticias", []),
                         key=f"fontes_noticias_mapa_{revisao}",
@@ -1539,12 +1571,10 @@ Nova pergunta do usuário: {pergunta}
                         municipios_preview,
                     )
                     if not tem_resultado:
-                        st.warning(
-                            "Nenhum registro corresponde a esta combinação de filtros."
-                        )
+                        st.warning(t("filters.no_match"))
                     aplicar_col, limpar_col = st.columns(2)
                     if aplicar_col.button(
-                        "Aplicar filtros",
+                        t("filters.apply"),
                         type="primary",
                         key=f"aplicar_mapa_{revisao}",
                         use_container_width=True,
@@ -1554,7 +1584,7 @@ Nova pergunta do usuário: {pergunta}
                         st.session_state.mapa_nonce += 1
                         st.rerun()
                     if limpar_col.button(
-                        "Restaurar",
+                        t("filters.restore"),
                         key=f"limpar_mapa_{revisao}",
                         use_container_width=True,
                     ):
@@ -1564,89 +1594,79 @@ Nova pergunta do usuário: {pergunta}
                         st.session_state.mapa_nonce += 1
                         st.rerun()
 
-        st.markdown('<div class="section-kicker">Chat</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="section-kicker">{t("chat.section")}</div>',
+            unsafe_allow_html=True,
+        )
         if st.session_state.etapa == "configuracao":
             with st.container(border=True):
-                st.markdown("#### Faça sua primeira pergunta")
-                st.caption("O Gemini classificará a pergunta e aplicará os filtros do notebook.")
-                st.selectbox(
-                    "Idioma da resposta",
-                    options=list(IDIOMAS_RESPOSTA),
-                    format_func=rotulo_idioma,
-                    key="idioma_resposta",
-                    help=(
-                        "Altera somente o idioma da resposta do Gemini. Os dados e a "
-                        "classificação taxonômica continuam em português."
-                    ),
-                )
-                st.caption(
-                    "Somente a resposta será redigida no idioma escolhido; os dados e "
-                    "a taxonomia permanecem em português."
-                )
-                st.caption("Perguntas para uma demonstração rápida")
+                st.markdown(f"#### {t('chat.first_question')}")
+                st.caption(t("chat.classifier_caption"))
+                st.caption(t("chat.language_caption"))
+                st.caption(t("chat.examples"))
                 exemplo1, exemplo2, exemplo3 = st.columns(3)
                 exemplos = (
                     (
                         exemplo1,
-                        "Sinistros",
-                        "Analise os acidentes de trânsito no período selecionado, "
-                        "destaque os padrões mais importantes e compare os anos.",
+                        "crashes",
+                        t("example.crashes.label"),
+                        t("example.crashes.prompt"),
                     ),
                     (
                         exemplo2,
-                        "Roubos",
-                        "Compare os roubos entre os municípios selecionados e "
-                        "indique onde ocorreu a maior concentração.",
+                        "robberies",
+                        t("example.robberies.label"),
+                        t("example.robberies.prompt"),
                     ),
                     (
                         exemplo3,
-                        "Drogas",
-                        "Resuma as ocorrências e notícias sobre drogas e entorpecentes "
-                        "nesta região, citando diferenças entre os anos.",
+                        "drugs",
+                        t("example.drugs.label"),
+                        t("example.drugs.prompt"),
                     ),
                 )
-                for coluna, rotulo, pergunta_exemplo in exemplos:
+                for coluna, identificador, rotulo, pergunta_exemplo in exemplos:
                     if coluna.button(
                         rotulo,
-                        key=f"exemplo_{rotulo.lower()}",
+                        key=f"exemplo_{identificador}",
                         use_container_width=True,
                     ):
                         st.session_state.pergunta_inicial = pergunta_exemplo
                 pergunta_inicial = st.text_area(
-                    "Pergunta",
-                    placeholder="Ex.: Quero saber quantas batidas de carro houve.",
+                    t("chat.question"),
+                    placeholder=t("chat.placeholder"),
                     height=160,
                     key="pergunta_inicial",
                     label_visibility="collapsed",
                 )
                 iniciar = st.button(
-                    "Iniciar análise",
+                    t("chat.start"),
                     type="primary",
                     use_container_width=True,
                     disabled=not bool(chave_api),
                 )
                 if not chave_api:
-                    st.info("Informe a chave Gemini na barra lateral para iniciar.")
+                    st.info(t("chat.api_required"))
 
             if iniciar:
                 if not st.session_state.regiao_geojson:
-                    st.error("Desenhe uma região no mapa antes de continuar.")
+                    st.error(t("error.draw_region"))
                 elif municipios_preview.empty:
-                    st.error("A região escolhida não contém municípios de São Paulo.")
+                    st.error(t("error.no_municipality"))
                 elif not anos:
-                    st.error("Selecione pelo menos um ano entre 2023 e 2026.")
+                    st.error(t("error.select_year"))
                 elif not pergunta_inicial.strip():
-                    st.error("Digite a primeira pergunta.")
+                    st.error(t("error.enter_question"))
                 else:
                     try:
-                        with st.status("Preparando a análise...", expanded=True) as status:
+                        with st.status(t("progress.preparing"), expanded=True) as status:
                             cliente = client_gemini(chave_api)
-                            st.write("Classificando a pergunta com a taxonomia do notebook...")
+                            st.write(t("progress.classifying"))
                             topico, uso_classificador = classificar_topico(
                                 cliente, pergunta_inicial.strip()
                             )
-                            st.write(f"Tópico identificado: **{topico}**")
-                            st.write("Aplicando filtros em Infosiga, SSP e notícias...")
+                            st.write(t("progress.topic", topic=topico))
+                            st.write(t("progress.filtering"))
                             nomes_municipios = tuple(
                                 sorted(municipios_preview["NM_MUN"].astype(str).tolist())
                             )
@@ -1656,11 +1676,19 @@ Nova pergunta do usuário: {pergunta}
                                 tuple(sorted(anos)),
                             )
                             st.write(
-                                f"Encontrados: {len(infosiga)} Infosiga, "
-                                f"{len(ssp)} SSP e {len(noticias)} notícias."
+                                t(
+                                    "progress.found",
+                                    infosiga=len(infosiga),
+                                    ssp=len(ssp),
+                                    news=len(noticias),
+                                )
                             )
                             contexto = construir_contexto(infosiga, ssp, noticias)
-                            status.update(label="Contexto pronto", state="complete", expanded=False)
+                            status.update(
+                                label=t("progress.ready"),
+                                state="complete",
+                                expanded=False,
+                            )
 
                         with st.chat_message("user"):
                             st.markdown(pergunta_inicial.strip())
@@ -1709,7 +1737,7 @@ Nova pergunta do usuário: {pergunta}
                         )
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Não foi possível iniciar a análise: {exc}")
+                        st.error(t("error.start", error=exc))
         else:
             chat_area = st.container(height=520, border=True)
             with chat_area:
@@ -1718,7 +1746,7 @@ Nova pergunta do usuário: {pergunta}
                         st.markdown(mensagem["content"])
 
             nova_pergunta = st.chat_input(
-                "Pergunte sobre o mesmo recorte...",
+                t("chat.continue"),
                 key="entrada_chat",
             )
             if nova_pergunta:
@@ -1752,7 +1780,7 @@ Nova pergunta do usuário: {pergunta}
                         st.rerun()
                 except Exception as exc:
                     with chat_area:
-                        st.error(f"Não foi possível obter a resposta: {exc}")
+                        st.error(t("error.response", error=exc))
                     st.session_state.mensagens.pop()
 
 

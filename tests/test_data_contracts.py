@@ -7,7 +7,13 @@ import geopandas as gpd
 import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
-from rag_mapa.languages import IDIOMA_PADRAO, instrucao_idioma, rotulo_idioma
+from rag_mapa.languages import (
+    IDIOMAS_RESPOSTA,
+    IDIOMA_PADRAO,
+    instrucao_idioma,
+    rotulo_idioma,
+    traduzir,
+)
 from rag_mapa.map_visuals import (
     atualizar_configuracao,
     limites_visualizacao,
@@ -33,6 +39,21 @@ class DataContractTests(unittest.TestCase):
             instrucao_idioma("desconhecido"),
             instrucao_idioma(IDIOMA_PADRAO),
         )
+
+    def test_every_supported_language_translates_the_page(self) -> None:
+        labels = {
+            codigo: traduzir("language.label", codigo)
+            for codigo in IDIOMAS_RESPOSTA
+        }
+        self.assertEqual(len(set(labels.values())), len(IDIOMAS_RESPOSTA))
+        self.assertEqual(traduzir("chat.first_question", "en"), "Ask your first question")
+        self.assertEqual(traduzir("chat.first_question", "es"), "Haga su primera pregunta")
+        self.assertEqual(traduzir("chat.first_question", "fr"), "Posez votre première question")
+
+    def test_interface_translation_does_not_translate_taxonomy_value(self) -> None:
+        topico = "ROUBO - OUTROS"
+        texto = traduzir("progress.topic", "en", topic=topico)
+        self.assertIn(topico, texto)
 
     def test_required_files_exist(self) -> None:
         for nome in (
