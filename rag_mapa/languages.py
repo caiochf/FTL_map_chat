@@ -268,7 +268,7 @@ _TEXTOS_INTERFACE = {
         "chat.section": "Chat",
         "chat.first_question": "Ask your first question",
         "chat.classifier_caption": "Gemini will classify the question and apply the notebook filters.",
-        "chat.language_caption": "Each response follows the language of its question. Data and taxonomy remain in Portuguese.",
+        "chat.language_caption": "Each response follows the language of its question.",
         "chat.examples": "Questions for a quick demonstration",
         "example.crashes.label": "Crashes",
         "example.crashes.prompt": "Analyze traffic crashes in the selected period, highlight the most important patterns, and compare the years.",
