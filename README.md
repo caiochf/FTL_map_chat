@@ -1,210 +1,161 @@
-# Chat with your map and data
+# FTL Projeto
 
-[![Validar aplicação](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml/badge.svg)](https://github.com/caiochf/FTL_map_chat/actions/workflows/ci.yml)
+[Português](README.md) | [English](README.en.md)
 
-**Aplicação online:** [Acessar o Atlas SP](https://atlas-sp-chat.streamlit.app/)
+## Aplicação RAG geoespacial
 
-Aplicação web local para consultar dados de segurança pública de São Paulo a
-partir de um recorte desenhado no mapa. O fluxo: a pergunta é classificada em uma taxonomia, as três fontes são
-filtradas por município, ano e tópico, e o contexto resultante é enviado ao
-Gemini para uma conversa encadeada.
+A primeira versão executável do fluxo descrito em `Notebook.ipynb` está em
+`main.py`. A metade esquerda da interface contém o mapa; a parte superior
+direita exibe os parâmetros; e a parte inferior direita contém o chat. É
+possível desenhar uma única região por vez, selecionar um ou mais anos entre
+2023 e 2026 e continuar a conversa com o Gemini no mesmo recorte.
 
-## Funcionalidades
+### Configuração
 
-- seleção de uma região por polígono ou retângulo no mapa;
-- seleção múltipla dos anos de 2023 a 2026;
-- identificação dos municípios paulistas que intersectam a região;
-- classificação da pergunta com `gemini-3.1-flash-lite`;
-- filtros sobre Infosiga, SSP e notícias;
-- conversa encadeada com `gemini-3.5-flash-lite`, exibida em streaming;
-- visualização automática dos resultados no mapa;
-- mapa de calor, pontos e distribuição por município;
-- botões de plot sempre visíveis, além dos filtros visuais locais;
-- ferramentas para o Gemini consultar os DataFrames completos e alterar o mapa;
-- contador de tokens;
-- perguntas prontas para demonstração;
-- painel de fontes, escalas e limitações;
-- relatório da conversa e pacote ZIP com os dados filtrados;
-- testes automáticos de integridade executados pelo GitHub Actions.
-
-## O projeto
-
-O mapa não funciona apenas como ilustração: ele é a entrada espacial da
-consulta. O recorte desenhado é relacionado aos municípios, aplicado de forma
-consistente a três fontes com escalas diferentes e mantido disponível para as
-ferramentas locais do agente. Assim, a LLM pode explicar os agregados, consultar
-o recorte completo quando necessário e alterar a visualização sem modificar os
-dados originalmente filtrados.
-
-Essa arquitetura pode ser adaptada para outras unidades territoriais e fontes
-institucionais substituindo a malha, a taxonomia e os adaptadores em
-`rag_mapa/filters.py`.
-
-
-## Estrutura
-
-```text
-rag-mapa-gemini/
-├── main.py                    # Inicializador e interface Streamlit
-├── rag_mapa/
-│   ├── __init__.py
-│   ├── filters.py             # Filtros equivalentes aos do notebook
-│   ├── evidence.py            # Relatórios e exportação reproduzível
-│   └── map_visuals.py         # Camadas e filtros locais de visualização
-├── data/
-│   ├── municipios_sp.parquet
-│   ├── infosiga.parquet
-│   ├── ssp.csv
-│   ├── noticias.csv
-│   ├── taxonomia.csv
-│   └── README.md
-├── .env.example
-├── .gitignore
-├── pyproject.toml
-├── requirements.txt
-├── tests/                     # Contratos dos dados e testes da exportação
-├── .github/workflows/ci.yml   # Integração contínua
-├── uv.lock
-└── README.md
-```
-
-## Requisitos
-
-- Python 3.11 ou superior;
-- uma chave da API Gemini criada no Google AI Studio;
-- `uv` recomendado para instalar e executar o ambiente.
-
-## Instalação
-
-Clone o repositório e entre na pasta:
-
-```bash
-git clone URL_DO_SEU_REPOSITORIO.git
-cd rag-mapa-gemini
-```
-
-Instale as dependências:
+Instale as dependências do projeto:
 
 ```bash
 uv sync
 ```
 
-Se preferir `pip`:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-No Windows, a ativação do ambiente virtual é:
-
-```powershell
-.venv\Scripts\activate
-```
-
-## Configuração do Gemini
-
-Copie o arquivo de exemplo:
+Crie um `.env` a partir do exemplo e informe a chave da API Gemini:
 
 ```bash
 cp .env.example .env
 ```
 
-Preencha a chave sem colocá-la entre aspas:
+A chave também pode ser informada de forma interativa na barra lateral da
+aplicação. Nesse caso, ela permanece apenas na sessão e não é gravada em disco.
 
-```dotenv
-GEMINI_API_KEY=sua_chave_aqui
-GEMINI_MODEL=gemini-3.5-flash-lite
-GEMINI_CLASSIFIER_MODEL=gemini-3.1-flash-lite
-```
+### Execução
 
-O `.env` está no `.gitignore` e não deve ser enviado ao GitHub. Se a variável
-não estiver definida, a chave pode ser digitada na barra lateral da aplicação;
-ela permanece somente na sessão.
-
-## Execução
-
-O usuário precisa chamar apenas um arquivo Python:
+O usuário precisa chamar somente um arquivo Python:
 
 ```bash
 uv run python main.py
 ```
 
-Com o ambiente virtual já ativado, também funciona:
+O navegador será aberto com a aplicação. O botão **Reiniciar** apaga a área,
+os anos, a pergunta, o contexto filtrado e todo o histórico do chat.
+
+O chat usa `gemini-3.5-flash-lite` e o classificador conserva o modelo do
+notebook, `gemini-3.1-flash-lite`. Eles podem ser alterados por
+`GEMINI_MODEL` e `GEMINI_CLASSIFIER_MODEL` no `.env`.
+
+### Fontes usadas pelo RAG
+
+- Infosiga: sinistros georreferenciados filtrados pelos municípios que
+  intersectam a área desenhada, pelo ano e pela taxonomia.
+- SSP: estatísticas municipais filtradas por ano e natureza equivalente.
+- Notícias: matérias relacionadas aos municípios, anos e tópico classificado.
+
+Os três DataFrames filtrados são serializados integralmente no contexto, como
+no notebook. O chat usa `previous_interaction_id` para manter a conversa e os
+dados filtrados permanecem preservados na sessão até a reinicialização.
+
+## Preparação das notícias para RAG
+
+O script `Notícias SP/preparar_rag.py` lê a coleta existente e gera
+`Notícias SP/noticias_rag.json`, `Notícias SP/noticias_rag.jsonl` e
+`Notícias SP/noticias_excluidas.json`:
 
 ```bash
-python main.py
+uv run python 'Notícias SP/preparar_rag.py'
 ```
 
-O navegador será aberto automaticamente. Para encerrar, pressione `Ctrl+C` no
-terminal.
+O cadastro municipal local em `Notícias SP/.cache/municipios_brasil.json` é
+necessário. A seleção utiliza apenas título e resumo armazenados, exige texto
+extraído e ao menos um município de SP identificado. `municipios_sp_relacionados`
+indica menções relacionadas à notícia, não necessariamente o local do fato;
+`evidencias_municipios_sp` conserva os trechos correspondentes. A classificação
+por regras preenche `naturezas_ssp` quando encontra evidência e mantém assuntos
+adicionais em `assuntos_complementares`. Listas vazias indicam ausência de
+classificação, não ausência de crime. Ambos os passos são aproximados; o arquivo
+de excluídos permite rever perdas e o arquivo de entrada permanece intacto.
 
-## Roteiro rápido
+## Coleta gratuita de notícias de segurança pública em São Paulo
 
-1. Desenhe uma região que contenha ao menos um município.
-2. Marque um ou mais anos.
-3. Use uma das perguntas prontas — **Sinistros**, **Roubos** ou **Drogas** — ou
-   escreva uma pergunta própria.
-4. Mostre o streaming da resposta e peça no chat uma nova visualização do mapa.
-5. Abra **Exportar análise** e baixe o relatório ou o pacote ZIP reproduzível.
-
-## Fluxo do RAG
-
-1. O usuário desenha uma região no mapa.
-2. A aplicação encontra os municípios que intersectam o polígono.
-3. O Gemini classifica a pergunta em um único tópico da taxonomia.
-4. Infosiga usa `gpd.sjoin(..., predicate="within")`.
-5. SSP e notícias usam correspondência direta com `NM_MUN`.
-6. As fontes são filtradas pelos anos selecionados e pelo tópico.
-7. Os DataFrames completos ficam locais; o Gemini recebe totais, agrupamentos e
-   registros representativos no primeiro contexto.
-8. A resposta é renderizada conforme os tokens são recebidos do Gemini.
-9. O histórico recente e uma memória compacta mantêm a continuidade do chat.
-10. Nas mensagens seguintes, o agente pode consultar os DataFrames completos
-    sob demanda antes de responder, evitando perda de informação.
-11. Pedidos de visualização também podem acionar a função do mapa.
-
-![Esquema de funcionamento](schema.png)
-
-## Dados
-
-Os dados necessários já estão em `data/`. Os arquivos geográficos foram
-convertidos para GeoParquet para reduzir o tamanho do repositório sem alterar a
-lógica dos filtros. Consulte [data/README.md](data/README.md) para detalhes e
-para o comando de reconstrução.
-
-As fontes possuem escalas distintas: o Infosiga contém pontos, a SSP apresenta
-estatísticas municipais mensais, as notícias são documentos associados a
-municípios e a malha do IBGE delimita as unidades espaciais. A interface mostra
-essas diferenças e as limitações conhecidas para evitar que agregados municipais
-sejam interpretados como localizações exatas.
-
-## Downloads
-
-Após iniciar uma análise, a seção **Exportar análise** oferece:
-
-- relatório Markdown com área, anos, tópico, contagens, limitações e conversa;
-- ZIP com o relatório, um manifesto JSON e cópias CSV das três fontes já
-  filtradas;
-- coordenadas em latitude e longitude para os registros geográficos exportados.
-
-O workflow `.github/workflows/ci.yml` verifica a sintaxe, a presença dos dados,
-as colunas obrigatórias, os CRS geográficos e a criação do pacote de exportação.
-Para executar as mesmas verificações localmente:
+O script `buscar_noticias_sp.py` consulta o índice público do GDELT, reúne links
+de diferentes veículos e tenta extrair o texto de cada matéria com Trafilatura.
+O resumo é extrativo e local: não usa API de IA paga nem exige chave.
+Para evitar limites da API, ele faz uma busca ampla por mês (cerca de 47
+consultas no período completo) e classifica os tópicos localmente, em vez de
+consultar cada tópico separadamente.
 
 ```bash
-uv run python -m unittest discover -s tests -v
+uv sync
+uv run python buscar_noticias_sp.py \
+  --inicio 2023-01-01 \
+  --fim 2026-11-07 \
+  --limite 5000 \
+  --saida noticias_sp.json \
+  --jsonl noticias_sp.jsonl
 ```
 
-## Extensão com funções do agente
+O progresso é salvo atomicamente em `.cache/noticias_sp.checkpoint.json` a cada
+25 matérias e também durante as consultas ao GDELT. Se a execução for
+interrompida, repita exatamente os mesmos filtros e acrescente `--retomar`:
 
-Caso deseje adicionar funções, o ponto de extensão está marcado em `main.py`:
-
-```python
-# INSERIR FUNÇÕES AQUI
+```bash
+uv run python buscar_noticias_sp.py \
+  --inicio 2023-01-01 \
+  --fim 2026-11-07 \
+  --limite 5000 \
+  --saida noticias_sp.json \
+  --jsonl noticias_sp.jsonl \
+  --retomar
 ```
 
+O intervalo pode ser alterado com `--checkpoint-a-cada 10`, e o arquivo com
+`--checkpoint caminho/checkpoint.json`. Uma execução sem `--retomar` inicia um
+novo estado e substitui o checkpoint indicado. Ao interromper com `Ctrl+C`, o
+JSON parcial também é atualizado antes da saída.
 
+### Execução longa e resiliente
 
+Para reduzir uso de memória e evitar que uma página lenta paralise a coleta, o
+script mantém uma fila limitada, aplica timeout a cada acesso, tenta novamente
+consultas GDELT temporariamente indisponíveis e registra um aviso de atividade a
+cada minuto. Os resultados, o cache municipal e os checkpoints são substituídos
+atomicamente; uma queda durante a gravação preserva a última versão completa.
+O log rotativo fica em `logs/noticias_sp.log` (até quatro arquivos de 5 MB).
 
+Configuração conservadora para deixar rodando:
+
+```bash
+uv run python buscar_noticias_sp.py \
+  --inicio 2023-01-01 \
+  --fim 2026-11-07 \
+  --limite 5000 \
+  --saida noticias_sp.json \
+  --jsonl noticias_sp.jsonl \
+  --workers 6 \
+  --timeout 25 \
+  --intervalo-gdelt 12 \
+  --checkpoint-a-cada 10
+```
+
+As consultas ao GDELT são serializadas e espaçadas. Se aparecer HTTP 429,
+interrompa a versão antiga, aguarde alguns minutos e retome com
+`--intervalo-gdelt 12` (ou um valor maior). O programa respeita `Retry-After`
+e mantém as consultas limitadas como pendentes no checkpoint.
+
+Em Linux com `systemd`, é possível impedir a suspensão enquanto o comando está
+ativo envolvendo-o com `systemd-inhibit --what=sleep`. Se faltar energia ou o
+processo for encerrado, repita os mesmos filtros com `--retomar`.
+
+O JSON contém `ano`, `municipio`, `topico`, `link` e `resumo`, além de data,
+título, fonte e ID estável. `municipio: null` significa que a matéria é estadual
+ou que não foi possível atribuí-la com segurança. Cada linha do JSONL é uma
+notícia independente, formato normalmente mais simples para ingestão em RAG.
+
+Para um teste rápido, sem baixar o conteúdo das páginas:
+
+```bash
+uv run python buscar_noticias_sp.py --limite 20 --sem-extrair-texto
+```
+
+Limitações: o GDELT e os sites podem impor limites ou ficar indisponíveis; alguns
+veículos bloqueiam extração automática; e o limite de 5.000 é um teto, não uma
+garantia de que haverá 5.000 resultados únicos no intervalo. Antes de redistribuir
+conteúdo, confira os termos de uso e direitos autorais de cada veículo.
