@@ -7,30 +7,18 @@ valores conhecidos sejam interpolados na instrução enviada ao modelo.
 from __future__ import annotations
 
 
-IDIOMAS_RESPOSTA = {
+IDIOMAS_INTERFACE = {
     "pt-BR": "Português (Brasil)",
     "en": "English",
-    "es": "Español",
-    "fr": "Français",
 }
 
 IDIOMA_PADRAO = "pt-BR"
 
-_NOMES_PARA_PROMPT = {
-    "pt-BR": "português brasileiro",
-    "en": "inglês",
-    "es": "espanhol",
-    "fr": "francês",
-}
-
 
 _TEXTOS_PT = {
     "page.title": "Atlas SP | RAG geoespacial",
-    "language.label": "Idioma da página e das respostas",
-    "language.help": (
-        "Traduz a interface e as respostas do Gemini. Os dados e a taxonomia "
-        "permanecem em português."
-    ),
+    "language.label": "Idioma da página",
+    "language.help": "Alterna a interface entre português e inglês.",
     "gemini.settings": "Configuração do Gemini",
     "gemini.key_loaded": "Chave carregada do ambiente",
     "gemini.api_key": "Chave da API Gemini",
@@ -51,6 +39,7 @@ _TEXTOS_PT = {
     "source.infosiga": "Sinistros de trânsito georreferenciados",
     "source.ssp": "Ocorrências criminais consolidadas",
     "source.news": "Notícias classificadas por tópico e município",
+    "source.news_name": "Notícias",
     "source.ibge": "Malha dos municípios paulistas",
     "scale.point": "Ponto",
     "scale.municipality_month": "Município/mês",
@@ -101,6 +90,7 @@ _TEXTOS_PT = {
     "pill.years": "Anos",
     "pill.topic": "Tópico",
     "pill.language": "Idioma",
+    "pill.interface": "Interface",
     "metric.news": "Notícias",
     "tokens.summary": (
         "<strong>{total}</strong> tokens nesta sessão · entrada {input} · "
@@ -143,7 +133,7 @@ _TEXTOS_PT = {
     "chat.first_question": "Faça sua primeira pergunta",
     "chat.classifier_caption": "O Gemini classificará a pergunta e aplicará os filtros do notebook.",
     "chat.language_caption": (
-        "A interface e a resposta usam o idioma escolhido; os dados e a taxonomia "
+        "A resposta acompanha o idioma de cada pergunta. Os dados e a taxonomia "
         "permanecem em português."
     ),
     "chat.examples": "Perguntas para uma demonstração rápida",
@@ -178,8 +168,8 @@ _TEXTOS_INTERFACE = {
     "en": {
         **_TEXTOS_PT,
         "page.title": "Atlas SP | Geospatial RAG",
-        "language.label": "Page and response language",
-        "language.help": "Translates the interface and Gemini responses. Data and taxonomy remain in Portuguese.",
+        "language.label": "Page language",
+        "language.help": "Switches the interface between Portuguese and English.",
         "gemini.settings": "Gemini settings",
         "gemini.key_loaded": "Key loaded from the environment",
         "gemini.api_key": "Gemini API key",
@@ -194,6 +184,7 @@ _TEXTOS_INTERFACE = {
         "source.infosiga": "Georeferenced traffic crashes",
         "source.ssp": "Consolidated crime reports",
         "source.news": "News classified by topic and municipality",
+        "source.news_name": "News",
         "source.ibge": "São Paulo municipal boundaries",
         "scale.point": "Point",
         "scale.municipality_month": "Municipality/month",
@@ -244,6 +235,7 @@ _TEXTOS_INTERFACE = {
         "pill.years": "Years",
         "pill.topic": "Topic",
         "pill.language": "Language",
+        "pill.interface": "Interface",
         "metric.news": "News",
         "tokens.summary": "<strong>{total}</strong> tokens in this session · input {input} · output {output} · reasoning {thought}",
         "export.title": "Export analysis",
@@ -276,7 +268,7 @@ _TEXTOS_INTERFACE = {
         "chat.section": "Chat",
         "chat.first_question": "Ask your first question",
         "chat.classifier_caption": "Gemini will classify the question and apply the notebook filters.",
-        "chat.language_caption": "The interface and response use the selected language; data and taxonomy remain in Portuguese.",
+        "chat.language_caption": "Each response follows the language of its question. Data and taxonomy remain in Portuguese.",
         "chat.examples": "Questions for a quick demonstration",
         "example.crashes.label": "Crashes",
         "example.crashes.prompt": "Analyze traffic crashes in the selected period, highlight the most important patterns, and compare the years.",
@@ -321,6 +313,7 @@ _TEXTOS_INTERFACE = {
         "source.infosiga": "Siniestros de tránsito georreferenciados",
         "source.ssp": "Incidentes delictivos consolidados",
         "source.news": "Noticias clasificadas por tema y municipio",
+        "source.news_name": "Noticias",
         "source.ibge": "Límites municipales de São Paulo",
         "scale.point": "Punto",
         "scale.municipality_month": "Municipio/mes",
@@ -448,6 +441,7 @@ _TEXTOS_INTERFACE = {
         "source.infosiga": "Accidents de la circulation géoréférencés",
         "source.ssp": "Infractions pénales consolidées",
         "source.news": "Actualités classées par thème et municipalité",
+        "source.news_name": "Actualités",
         "source.ibge": "Limites municipales de São Paulo",
         "scale.point": "Point",
         "scale.municipality_month": "Municipalité/mois",
@@ -561,7 +555,7 @@ _TEXTOS_INTERFACE = {
 
 def rotulo_idioma(codigo: str) -> str:
     """Retorna um rótulo seguro, usando português como fallback."""
-    return IDIOMAS_RESPOSTA.get(codigo, IDIOMAS_RESPOSTA[IDIOMA_PADRAO])
+    return IDIOMAS_INTERFACE.get(codigo, IDIOMAS_INTERFACE[IDIOMA_PADRAO])
 
 
 def traduzir(chave: str, codigo: str, **valores: object) -> str:
@@ -571,11 +565,12 @@ def traduzir(chave: str, codigo: str, **valores: object) -> str:
     return texto.format(**valores) if valores else texto
 
 
-def instrucao_idioma(codigo: str) -> str:
-    """Monta a regra de idioma sem alterar nem traduzir os dados do RAG."""
-    nome = _NOMES_PARA_PROMPT.get(codigo, _NOMES_PARA_PROMPT[IDIOMA_PADRAO])
+def instrucao_idioma_pergunta() -> str:
+    """Separa o idioma da resposta do idioma escolhido para a interface."""
     return (
-        f"Escreva a resposta conversacional em {nome}. "
+        "Escreva a resposta conversacional no mesmo idioma predominante da pergunta "
+        "mais recente, delimitada por <pergunta_usuario>, independentemente do idioma "
+        "da interface, do contexto ou das mensagens anteriores. "
         "Mantenha literalmente em português os nomes de campos, categorias, "
         "valores e classificações taxonômicas provenientes dos dados; não os traduza."
     )

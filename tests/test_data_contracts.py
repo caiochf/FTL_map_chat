@@ -8,9 +8,9 @@ import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
 from rag_mapa.languages import (
-    IDIOMAS_RESPOSTA,
+    IDIOMAS_INTERFACE,
     IDIOMA_PADRAO,
-    instrucao_idioma,
+    instrucao_idioma_pergunta,
     rotulo_idioma,
     traduzir,
 )
@@ -28,27 +28,27 @@ DATA = ROOT / "data"
 
 class DataContractTests(unittest.TestCase):
     def test_response_language_instruction_preserves_portuguese_data(self) -> None:
-        instrucao = instrucao_idioma("en")
-        self.assertIn("inglês", instrucao)
+        instrucao = instrucao_idioma_pergunta()
+        self.assertIn("mesmo idioma predominante da pergunta", instrucao)
+        self.assertIn("<pergunta_usuario>", instrucao)
         self.assertIn("classificações taxonômicas", instrucao)
         self.assertIn("não os traduza", instrucao)
 
-    def test_unknown_response_language_uses_safe_default(self) -> None:
+    def test_unknown_interface_language_uses_safe_default(self) -> None:
         self.assertEqual(rotulo_idioma("desconhecido"), rotulo_idioma(IDIOMA_PADRAO))
         self.assertEqual(
-            instrucao_idioma("desconhecido"),
-            instrucao_idioma(IDIOMA_PADRAO),
+            traduzir("chat.first_question", "desconhecido"),
+            traduzir("chat.first_question", IDIOMA_PADRAO),
         )
 
     def test_every_supported_language_translates_the_page(self) -> None:
         labels = {
             codigo: traduzir("language.label", codigo)
-            for codigo in IDIOMAS_RESPOSTA
+            for codigo in IDIOMAS_INTERFACE
         }
-        self.assertEqual(len(set(labels.values())), len(IDIOMAS_RESPOSTA))
+        self.assertEqual(set(IDIOMAS_INTERFACE), {"pt-BR", "en"})
+        self.assertEqual(len(set(labels.values())), len(IDIOMAS_INTERFACE))
         self.assertEqual(traduzir("chat.first_question", "en"), "Ask your first question")
-        self.assertEqual(traduzir("chat.first_question", "es"), "Haga su primera pregunta")
-        self.assertEqual(traduzir("chat.first_question", "fr"), "Posez votre première question")
 
     def test_interface_translation_does_not_translate_taxonomy_value(self) -> None:
         topico = "ROUBO - OUTROS"
