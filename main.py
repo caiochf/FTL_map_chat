@@ -76,6 +76,12 @@ def _run_app() -> None:
         relatorio_markdown,
     )
     from rag_mapa.filters import filtrar_infosiga, filtrar_noticias, filtrar_ssp
+    from rag_mapa.languages import (
+        IDIOMAS_RESPOSTA,
+        IDIOMA_PADRAO,
+        instrucao_idioma,
+        rotulo_idioma,
+    )
     from rag_mapa.map_visuals import (
         adicionar_visualizacao,
         atualizar_configuracao,
@@ -307,8 +313,14 @@ def _run_app() -> None:
     ) -> tuple[str, dict[str, int]]:
         """Mesma classificacao por taxonomia usada no notebook."""
         topicos = carregar_topicos()
-        entrada = f"""De acordo com {pergunta}, responda apenas qual a classificação de acordo com a taxonomia.
-Essa é a taxonomia
+        entrada = f"""Classifique a pergunta abaixo usando a taxonomia fornecida.
+A pergunta pode estar em qualquer idioma, mas responda somente com o item exato da
+taxonomia, que deve permanecer em português. Não traduza a classificação.
+
+Pergunta do usuário:
+{pergunta}
+
+Taxonomia em português:
 {topicos}
 """
         interaction = client.interactions.create(
@@ -485,6 +497,7 @@ Essa é a taxonomia
     def criar_interacao_stream(
         client: genai.Client,
         entrada: Any,
+        idioma_resposta: str,
         previous_interaction_id: str | None = None,
         ferramentas: list[dict[str, Any]] | None = None,
     ) -> tuple[Iterator[str], dict[str, Any]]:
@@ -498,7 +511,8 @@ Essa é a taxonomia
                 "thinking_level": "minimal",
             },
             "system_instruction": (
-                "Responda em português, de forma direta e baseada apenas no contexto fornecido. "
+                f"{instrucao_idioma(idioma_resposta)} "
+                "Responda de forma direta e baseada apenas no contexto fornecido. "
                 "Quando a ferramenta consultar_dados_filtrados estiver disponível, use-a para "
                 "confirmar contagens, agrupamentos ou detalhes antes de responder. "
                 "Quando houver uma ferramenta de mapa e o usuário pedir uma mudança visual, use-a. "
@@ -888,6 +902,7 @@ Essa é a taxonomia
     def responder_agente_stream(
         client: genai.Client,
         entrada: str,
+        idioma_resposta: str,
         *,
         usar_ferramentas: bool,
         permitir_mapa: bool = False,
@@ -907,6 +922,7 @@ Essa é a taxonomia
                 tokens, estado = criar_interacao_stream(
                     client,
                     entrada_atual,
+                    idioma_resposta,
                     previous_interaction_id=previous_id,
                     ferramentas=ferramentas,
                 )
@@ -952,19 +968,26 @@ Essa é a taxonomia
         client: genai.Client,
         pergunta: str,
         contexto: str,
+        idioma_resposta: str,
     ) -> tuple[Iterator[str], dict[str, Any]]:
         entrada = f"""Responda à {pergunta} do usuário, de acordo com o contexto e de maneira resumida.
 
 Contexto agregado das fontes já filtradas:
 {contexto}
 """
-        return responder_agente_stream(client, entrada, usar_ferramentas=False)
+        return responder_agente_stream(
+            client,
+            entrada,
+            idioma_resposta,
+            usar_ferramentas=False,
+        )
 
     def responder_continuacao_stream(
         client: genai.Client,
         pergunta: str,
         contexto: str,
         mensagens: list[dict[str, str]],
+        idioma_resposta: str,
     ) -> tuple[Iterator[str], dict[str, Any]]:
         historico = []
         for mensagem in mensagens[-10:]:
@@ -991,6 +1014,7 @@ Nova pergunta do usuário: {pergunta}
         return responder_agente_stream(
             client,
             entrada,
+            idioma_resposta,
             usar_ferramentas=True,
             permitir_mapa=demanda_visualizacao(pergunta),
         )
@@ -1009,6 +1033,7 @@ Nova pergunta do usuário: {pergunta}
         "mapa_nonce": 0,
         "visualizacao_mapa": {},
         "uso_tokens": uso_vazio(),
+        "idioma_resposta": IDIOMA_PADRAO,
     }
     for chave, valor in defaults.items():
         if chave not in st.session_state:
@@ -1327,7 +1352,8 @@ Nova pergunta do usuário: {pergunta}
                 st.markdown(
                     f'<span class="context-pill">Área: {nomes_curto}</span>'
                     f'<span class="context-pill">Anos: {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
-                    f'<span class="context-pill">Tópico: {st.session_state.topico}</span>',
+                    f'<span class="context-pill">Tópico: {st.session_state.topico}</span>'
+                    f'<span class="context-pill">Resposta: {rotulo_idioma(st.session_state.idioma_resposta)}</span>',
                     unsafe_allow_html=True,
                 )
                 contagens = st.session_state.contagens
@@ -1543,6 +1569,20 @@ Nova pergunta do usuário: {pergunta}
             with st.container(border=True):
                 st.markdown("#### Faça sua primeira pergunta")
                 st.caption("O Gemini classificará a pergunta e aplicará os filtros do notebook.")
+                st.selectbox(
+                    "Idioma da resposta",
+                    options=list(IDIOMAS_RESPOSTA),
+                    format_func=rotulo_idioma,
+                    key="idioma_resposta",
+                    help=(
+                        "Altera somente o idioma da resposta do Gemini. Os dados e a "
+                        "classificação taxonômica continuam em português."
+                    ),
+                )
+                st.caption(
+                    "Somente a resposta será redigida no idioma escolhido; os dados e "
+                    "a taxonomia permanecem em português."
+                )
                 st.caption("Perguntas para uma demonstração rápida")
                 exemplo1, exemplo2, exemplo3 = st.columns(3)
                 exemplos = (
@@ -1629,6 +1669,7 @@ Nova pergunta do usuário: {pergunta}
                                 cliente,
                                 pergunta_inicial.strip(),
                                 contexto,
+                                st.session_state.idioma_resposta,
                             )
                             resposta = st.write_stream(tokens)
 
@@ -1694,6 +1735,7 @@ Nova pergunta do usuário: {pergunta}
                                 nova_pergunta,
                                 st.session_state.contexto_compacto,
                                 st.session_state.mensagens[:-1],
+                                st.session_state.idioma_resposta,
                             )
                             resposta = st.write_stream(tokens)
                     if not isinstance(resposta, str):

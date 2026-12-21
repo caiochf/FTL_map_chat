@@ -8,7 +8,9 @@ A primeira versão executável do fluxo descrito em `Notebook.ipynb` está em
 `main.py`. A metade esquerda da interface contém o mapa; a parte superior
 direita exibe os parâmetros; e a parte inferior direita contém o chat. É
 possível desenhar uma única região por vez, selecionar um ou mais anos entre
-2023 e 2026 e continuar a conversa com o Gemini no mesmo recorte.
+2023 e 2026, escolher o idioma das respostas e continuar a conversa com o
+Gemini no mesmo recorte. Os dados, campos e classificações taxonômicas são
+mantidos em português; somente o texto das respostas usa o idioma escolhido.
 
 ### Configuração
 

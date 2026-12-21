@@ -7,6 +7,7 @@ import geopandas as gpd
 import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
+from rag_mapa.languages import IDIOMA_PADRAO, instrucao_idioma, rotulo_idioma
 from rag_mapa.map_visuals import (
     atualizar_configuracao,
     limites_visualizacao,
@@ -20,6 +21,19 @@ DATA = ROOT / "data"
 
 
 class DataContractTests(unittest.TestCase):
+    def test_response_language_instruction_preserves_portuguese_data(self) -> None:
+        instrucao = instrucao_idioma("en")
+        self.assertIn("inglês", instrucao)
+        self.assertIn("classificações taxonômicas", instrucao)
+        self.assertIn("não os traduza", instrucao)
+
+    def test_unknown_response_language_uses_safe_default(self) -> None:
+        self.assertEqual(rotulo_idioma("desconhecido"), rotulo_idioma(IDIOMA_PADRAO))
+        self.assertEqual(
+            instrucao_idioma("desconhecido"),
+            instrucao_idioma(IDIOMA_PADRAO),
+        )
+
     def test_required_files_exist(self) -> None:
         for nome in (
             "municipios_sp.parquet",
