@@ -8,10 +8,7 @@ import pandas as pd
 
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
 from rag_mapa.languages import (
-    IDIOMAS_INTERFACE,
-    IDIOMA_PADRAO,
     instrucao_idioma_pergunta,
-    rotulo_idioma,
     traduzir,
 )
 from rag_mapa.map_visuals import (
@@ -29,26 +26,17 @@ DATA = ROOT / "data"
 class DataContractTests(unittest.TestCase):
     def test_response_language_instruction_preserves_portuguese_data(self) -> None:
         instrucao = instrucao_idioma_pergunta()
-        self.assertIn("mesmo idioma predominante da pergunta", instrucao)
-        self.assertIn("<pergunta_usuario>", instrucao)
-        self.assertIn("classificações taxonômicas", instrucao)
-        self.assertIn("não os traduza", instrucao)
+        self.assertIn("predominant language of the most recent question", instrucao)
+        self.assertIn("<user_question>", instrucao)
+        self.assertIn("taxonomic classifications", instrucao)
+        self.assertIn("do not translate", instrucao)
 
-    def test_unknown_interface_language_uses_safe_default(self) -> None:
-        self.assertEqual(rotulo_idioma("desconhecido"), rotulo_idioma(IDIOMA_PADRAO))
+    def test_interface_is_fixed_in_english(self) -> None:
+        self.assertEqual(traduzir("chat.first_question", "en"), "Ask your first question")
         self.assertEqual(
             traduzir("chat.first_question", "desconhecido"),
-            traduzir("chat.first_question", IDIOMA_PADRAO),
+            "Ask your first question",
         )
-
-    def test_every_supported_language_translates_the_page(self) -> None:
-        labels = {
-            codigo: traduzir("language.label", codigo)
-            for codigo in IDIOMAS_INTERFACE
-        }
-        self.assertEqual(set(IDIOMAS_INTERFACE), {"pt-BR", "en"})
-        self.assertEqual(len(set(labels.values())), len(IDIOMAS_INTERFACE))
-        self.assertEqual(traduzir("chat.first_question", "en"), "Ask your first question")
 
     def test_interface_translation_does_not_translate_taxonomy_value(self) -> None:
         topico = "ROUBO - OUTROS"

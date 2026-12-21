@@ -76,10 +76,7 @@ def _run_app() -> None:
     )
     from rag_mapa.filters import filtrar_infosiga, filtrar_noticias, filtrar_ssp
     from rag_mapa.languages import (
-        IDIOMAS_INTERFACE,
-        IDIOMA_PADRAO,
         instrucao_idioma_pergunta,
-        rotulo_idioma,
         traduzir,
     )
     from rag_mapa.map_visuals import (
@@ -97,12 +94,8 @@ def _run_app() -> None:
     load_dotenv(BASE_DIR / ".env")
     model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     classifier_model = os.getenv("GEMINI_CLASSIFIER_MODEL", "gemini-3.1-flash-lite")
-    idioma_ui = st.session_state.get("idioma_interface", IDIOMA_PADRAO)
-    if idioma_ui not in IDIOMAS_INTERFACE:
-        idioma_ui = IDIOMA_PADRAO
-
     def t(chave: str, **valores: object) -> str:
-        return traduzir(chave, idioma_ui, **valores)
+        return traduzir(chave, "en", **valores)
 
     st.set_page_config(
         page_title=t("page.title"),
@@ -319,14 +312,14 @@ def _run_app() -> None:
     ) -> tuple[str, dict[str, int]]:
         """Mesma classificacao por taxonomia usada no notebook."""
         topicos = carregar_topicos()
-        entrada = f"""Classifique a pergunta abaixo usando a taxonomia fornecida.
-A pergunta pode estar em qualquer idioma, mas responda somente com o item exato da
-taxonomia, que deve permanecer em português. Não traduza a classificação.
+        entrada = f"""Classify the question below using the provided taxonomy.
+The question may be written in any language, but reply only with the exact taxonomy
+item. The taxonomy remains in Portuguese; do not translate the classification.
 
-Pergunta do usuário:
+User question:
 {pergunta}
 
-Taxonomia em português:
+Taxonomy in Portuguese:
 {topicos}
 """
         interaction = client.interactions.create(
@@ -342,7 +335,7 @@ Taxonomia em português:
         for topico in topicos:
             if topico in texto_maiusculo:
                 return topico, extrair_uso(interaction.usage)
-        raise ValueError(f"Classificação não reconhecida: {texto or 'resposta vazia'}")
+        raise ValueError(f"Unrecognized classification: {texto or 'empty response'}")
 
     def selecionar_municipios(regiao_geojson: dict[str, Any]) -> gpd.GeoDataFrame:
         """Mesma sequencia Polygon -> intersects usada no notebook."""
@@ -517,11 +510,11 @@ Taxonomia em português:
             },
             "system_instruction": (
                 f"{instrucao_idioma_pergunta()} "
-                "Responda de forma direta e baseada apenas no contexto fornecido. "
-                "Quando a ferramenta consultar_dados_filtrados estiver disponível, use-a para "
-                "confirmar contagens, agrupamentos ou detalhes antes de responder. "
-                "Quando houver uma ferramenta de mapa e o usuário pedir uma mudança visual, use-a. "
-                "Nunca afirme que alterou o mapa sem chamar a ferramenta."
+                "Answer directly and use only the provided context. When the "
+                "consultar_dados_filtrados tool is available, use it to confirm counts, "
+                "groupings, or details before answering. When a map tool is available and "
+                "the user requests a visual change, use it. Never claim to have changed "
+                "the map without calling the tool."
             ),
         }
         if previous_interaction_id:
@@ -553,7 +546,7 @@ Taxonomia em português:
                 tipo_evento = obter(evento, "event_type", "")
                 if tipo_evento == "error":
                     erro = obter(evento, "error")
-                    raise RuntimeError(obter(erro, "message", "Erro na API Gemini."))
+                    raise RuntimeError(obter(erro, "message", "Gemini API error."))
                 if tipo_evento in {"interaction.created", "interaction.completed"}:
                     interacao = obter(evento, "interaction")
                     interaction_id = obter(evento, "interaction_id") or obter(interacao, "id")
@@ -597,7 +590,7 @@ Taxonomia em português:
                     try:
                         chamada["arguments"] = json.loads(chamada["arguments_raw"])
                     except json.JSONDecodeError as exc:
-                        raise ValueError("O Gemini retornou argumentos de função inválidos.") from exc
+                        raise ValueError("Gemini returned invalid function arguments.") from exc
                 chamada.pop("arguments_raw", None)
                 estado["chamadas"].append(chamada)
 
@@ -625,8 +618,8 @@ Taxonomia em português:
                 "type": "function",
                 "name": "consultar_dados_filtrados",
                 "description": (
-                    "Consulta os DataFrames completos já filtrados e devolve contagens, "
-                    "agrupamentos e registros exatos. Use antes de responder sobre os dados."
+                    "Queries the complete filtered DataFrames and returns exact counts, "
+                    "groupings, and records. Use it before answering about the data."
                 ),
                 "parameters": {
                     "type": "object",
@@ -661,7 +654,7 @@ Taxonomia em português:
                 "type": "function",
                 "name": "configurar_visualizacao_mapa",
                 "description": (
-                    "Filtra e muda apenas a visualização do mapa, preservando os dados do RAG."
+                    "Filters and changes only the map visualization while preserving the RAG data."
                 ),
                 "parameters": {
                     "type": "object",
@@ -674,8 +667,8 @@ Taxonomia em português:
                             "type": "string",
                             "enum": ["automatico", "calor", "pontos", "municipios"],
                             "description": (
-                                "Calor e pontos exigem coordenadas exatas e só podem ser "
-                                "usados com Infosiga. SSP e notícias usam municípios."
+                                "Heat maps and points require exact coordinates and can only "
+                                "be used with Infosiga. SSP and news use municipalities."
                             ),
                         },
                         **propriedades_filtros,
@@ -722,6 +715,31 @@ Taxonomia em português:
             "noticia",
             "ocorreram",
             "aconteceram",
+            "map",
+            "show",
+            "display",
+            "visualiz",
+            "filter",
+            "only",
+            "heat",
+            "points",
+            "municipality",
+            "municipalities",
+            "shift",
+            "night",
+            "dawn",
+            "highway",
+            "road",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+            "news",
+            "occurred",
+            "happened",
         )
         return any(termo in texto for termo in termos) or any(
             str(ano) in texto for ano in (2023, 2024, 2025, 2026)
@@ -936,11 +954,11 @@ Taxonomia em português:
                 estado_final["interaction_id"] = estado["interaction_id"]
                 if not estado["chamadas"]:
                     if not estado_final["texto"]:
-                        raise ValueError("O Gemini retornou uma resposta vazia.")
+                        raise ValueError("Gemini returned an empty response.")
                     return
                 if not estado["interaction_id"]:
                     raise ValueError(
-                        "O Gemini solicitou uma função sem fornecer o ID necessário para continuá-la."
+                        "Gemini requested a function without providing the ID required to continue."
                     )
 
                 resultados = []
@@ -963,7 +981,7 @@ Taxonomia em português:
                     )
                 entrada_atual = resultados
                 previous_id = estado["interaction_id"]
-            raise RuntimeError("O agente excedeu o limite de chamadas de função.")
+            raise RuntimeError("The agent exceeded the function-call limit.")
 
         return gerar(), estado_final
 
@@ -972,13 +990,13 @@ Taxonomia em português:
         pergunta: str,
         contexto: str,
     ) -> tuple[Iterator[str], dict[str, Any]]:
-        entrada = f"""Responda de acordo com o contexto e de maneira resumida.
+        entrada = f"""Answer concisely according to the provided context.
 
-<pergunta_usuario>
+<user_question>
 {pergunta}
-</pergunta_usuario>
+</user_question>
 
-Contexto agregado das fontes já filtradas:
+Aggregated context from the filtered sources (data remain in Portuguese):
 {contexto}
 """
         return responder_agente_stream(
@@ -995,27 +1013,27 @@ Contexto agregado das fontes já filtradas:
     ) -> tuple[Iterator[str], dict[str, Any]]:
         historico = []
         for mensagem in mensagens[-10:]:
-            papel = "USUÁRIO" if mensagem["role"] == "user" else "ASSISTENTE"
+            papel = "USER" if mensagem["role"] == "user" else "ASSISTANT"
             historico.append(f"{papel}: {mensagem['content'][:900]}")
         intencoes_anteriores = " | ".join(
             mensagem["content"][:240]
             for mensagem in mensagens
             if mensagem["role"] == "user"
         )[-3000:]
-        entrada = f"""Continue a conversa usando o contexto e o histórico recente.
+        entrada = f"""Continue the conversation using the context and recent history.
 
-Contexto agregado das fontes já filtradas:
+Aggregated context from the filtered sources (data remain in Portuguese):
 {contexto}
 
-Histórico recente:
+Recent history:
 {chr(10).join(historico)}
 
-Memória compacta das perguntas anteriores:
+Compact memory of previous questions:
 {intencoes_anteriores}
 
-<pergunta_usuario>
+<user_question>
 {pergunta}
-</pergunta_usuario>
+</user_question>
 """
         return responder_agente_stream(
             client,
@@ -1026,9 +1044,7 @@ Memória compacta das perguntas anteriores:
 
     def reiniciar() -> None:
         chave_digitada = st.session_state.get("gemini_api_key_input", "")
-        idioma_escolhido = st.session_state.get("idioma_interface", IDIOMA_PADRAO)
         st.session_state.clear()
-        st.session_state.idioma_interface = idioma_escolhido
         if chave_digitada:
             st.session_state.gemini_api_key_input = chave_digitada
         st.rerun()
@@ -1040,7 +1056,6 @@ Memória compacta das perguntas anteriores:
         "mapa_nonce": 0,
         "visualizacao_mapa": {},
         "uso_tokens": uso_vazio(),
-        "idioma_interface": IDIOMA_PADRAO,
     }
     for chave, valor in defaults.items():
         if chave not in st.session_state:
@@ -1069,18 +1084,13 @@ Memória compacta das perguntas anteriores:
             chaves_fontes = {
                 "Infosiga": ("source.infosiga", "scale.point"),
                 "SSP-SP": ("source.ssp", "scale.municipality_month"),
-                "Notícias": ("source.news", "scale.document"),
+                "News": ("source.news", "scale.document"),
                 "IBGE": ("source.ibge", "scale.municipality"),
             }
             for fonte in FONTES_DADOS:
                 chave_conteudo, chave_escala = chaves_fontes[fonte["nome"]]
-                nome_fonte = (
-                    t("source.news_name")
-                    if fonte["nome"] == "Notícias"
-                    else fonte["nome"]
-                )
                 st.markdown(
-                    f"**{nome_fonte}** — {t(chave_conteudo)}  \n"
+                    f"**{fonte['nome']}** — {t(chave_conteudo)}  \n"
                     f"{t('sources.scale')}: {t(chave_escala)} · "
                     f"{t('sources.period')}: {fonte['periodo']}"
                 )
@@ -1095,7 +1105,7 @@ Memória compacta das perguntas anteriores:
             for chave_limitacao in chaves_limitacoes:
                 st.markdown(f"- {t(chave_limitacao)}")
 
-    titulo, idioma_col, acao = st.columns([6.3, 0.8, 1])
+    titulo, acao = st.columns([7, 1])
     status_classe = "system-status" if chave_api else "system-status system-status--offline"
     status_texto = t("header.online") if chave_api else t("header.offline")
     with titulo:
@@ -1105,17 +1115,6 @@ Memória compacta das perguntas anteriores:
             f'<span class="{status_classe}">{status_texto}</span></div>',
             unsafe_allow_html=True,
         )
-    with idioma_col:
-        if st.button(
-            "EN | PT",
-            key="alternar_idioma",
-            use_container_width=True,
-            help=t("language.help"),
-        ):
-            st.session_state.idioma_interface = (
-                "en" if idioma_ui == "pt-BR" else "pt-BR"
-            )
-            st.rerun()
     with acao:
         if st.button(
             t("restart"),
@@ -1398,8 +1397,7 @@ Memória compacta das perguntas anteriores:
                 st.markdown(
                     f'<span class="context-pill">{t("pill.area")}: {nomes_curto}</span>'
                     f'<span class="context-pill">{t("pill.years")}: {", ".join(map(str, st.session_state.anos_selecionados))}</span>'
-                    f'<span class="context-pill">{t("pill.topic")}: {st.session_state.topico}</span>'
-                    f'<span class="context-pill">{t("pill.interface")}: {rotulo_idioma(st.session_state.idioma_interface)}</span>',
+                    f'<span class="context-pill">{t("pill.topic")}: {st.session_state.topico}</span>',
                     unsafe_allow_html=True,
                 )
                 contagens = st.session_state.contagens
@@ -1446,7 +1444,7 @@ Memória compacta das perguntas anteriores:
                     st.download_button(
                         t("export.report"),
                         data=relatorio.encode("utf-8"),
-                        file_name="atlas_sp_relatorio.md",
+                        file_name="atlas_sp_report.md",
                         mime="text/markdown",
                         use_container_width=True,
                     )
@@ -1465,7 +1463,7 @@ Memória compacta das perguntas anteriores:
                         st.download_button(
                             t("export.data"),
                             data=st.session_state.pacote_exportacao,
-                            file_name="atlas_sp_recorte.zip",
+                            file_name="atlas_sp_data.zip",
                             mime="application/zip",
                             type="primary",
                             use_container_width=True,

@@ -7,12 +7,7 @@ valores conhecidos sejam interpolados na instrução enviada ao modelo.
 from __future__ import annotations
 
 
-IDIOMAS_INTERFACE = {
-    "pt-BR": "Português (Brasil)",
-    "en": "English",
-}
-
-IDIOMA_PADRAO = "pt-BR"
+IDIOMA_PADRAO = "en"
 
 
 _TEXTOS_PT = {
@@ -553,11 +548,6 @@ _TEXTOS_INTERFACE = {
 }
 
 
-def rotulo_idioma(codigo: str) -> str:
-    """Retorna um rótulo seguro, usando português como fallback."""
-    return IDIOMAS_INTERFACE.get(codigo, IDIOMAS_INTERFACE[IDIOMA_PADRAO])
-
-
 def traduzir(chave: str, codigo: str, **valores: object) -> str:
     """Traduz um texto da interface com fallback seguro para português."""
     idioma = codigo if codigo in _TEXTOS_INTERFACE else IDIOMA_PADRAO
@@ -568,9 +558,9 @@ def traduzir(chave: str, codigo: str, **valores: object) -> str:
 def instrucao_idioma_pergunta() -> str:
     """Separa o idioma da resposta do idioma escolhido para a interface."""
     return (
-        "Escreva a resposta conversacional no mesmo idioma predominante da pergunta "
-        "mais recente, delimitada por <pergunta_usuario>, independentemente do idioma "
-        "da interface, do contexto ou das mensagens anteriores. "
-        "Mantenha literalmente em português os nomes de campos, categorias, "
-        "valores e classificações taxonômicas provenientes dos dados; não os traduza."
+        "Write the conversational response in the predominant language of the most "
+        "recent question, delimited by <user_question>, regardless of the language "
+        "used by the interface, context, or previous messages. Keep field names, "
+        "categories, values, and taxonomic classifications from the data exactly in "
+        "Portuguese; do not translate them."
     )

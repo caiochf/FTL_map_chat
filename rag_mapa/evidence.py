@@ -19,37 +19,37 @@ import pandas as pd
 FONTES_DADOS = (
     {
         "nome": "Infosiga",
-        "conteudo": "Sinistros de trânsito georreferenciados",
-        "escala": "Ponto",
+        "conteudo": "Georeferenced traffic crashes",
+        "escala": "Point",
         "periodo": "2023–2026",
     },
     {
         "nome": "SSP-SP",
-        "conteudo": "Ocorrências criminais consolidadas",
-        "escala": "Município/mês",
+        "conteudo": "Consolidated crime reports",
+        "escala": "Municipality/month",
         "periodo": "2023–2026",
     },
     {
-        "nome": "Notícias",
-        "conteudo": "Notícias classificadas por tópico e município",
-        "escala": "Documento",
+        "nome": "News",
+        "conteudo": "News classified by topic and municipality",
+        "escala": "Document",
         "periodo": "2023–2026",
     },
     {
         "nome": "IBGE",
-        "conteudo": "Malha dos municípios paulistas",
-        "escala": "Município",
+        "conteudo": "São Paulo municipal boundaries",
+        "escala": "Municipality",
         "periodo": "2025",
     },
 )
 
 
 LIMITACOES = (
-    "O resultado depende da cobertura, da atualização e da classificação das fontes.",
-    "A seleção espacial usa interseção municipal; o Infosiga conserva apenas pontos dentro do recorte.",
-    "Dados da SSP são agregados por município e mês e não representam posições exatas.",
-    "Notícias podem conter duplicidades, erros de associação geográfica ou vieses editoriais.",
-    "Respostas da LLM são sínteses assistidas e devem ser conferidas nas tabelas exportadas.",
+    "Results depend on source coverage, updates, and classification.",
+    "The spatial selection uses municipal intersections; Infosiga keeps only points inside the selected area.",
+    "SSP data are aggregated by municipality and month and do not represent exact positions.",
+    "News may contain duplicates, geographic association errors, or editorial biases.",
+    "LLM responses are assisted summaries and should be checked against the exported tables.",
 )
 
 
@@ -90,34 +90,34 @@ def relatorio_markdown(
     municipios = ", ".join(area["municipios"])
     conversa = []
     for mensagem in mensagens:
-        papel = "Usuário" if mensagem.get("role") == "user" else "Assistente"
+        papel = "User" if mensagem.get("role") == "user" else "Assistant"
         conversa.append(f"### {papel}\n\n{mensagem.get('content', '').strip()}")
 
-    return f"""# Relatório da análise — Atlas SP
+    return f"""# Analysis report — Atlas SP
 
-Gerado em: {metadados['gerado_em_utc']}
+Generated at: {metadados['gerado_em_utc']}
 
-## Recorte reproduzível
+## Reproducible scope
 
-- Municípios ({area['quantidade']}): {municipios}
-- Anos: {', '.join(map(str, metadados['anos']))}
-- Tópico da taxonomia: {metadados['topico']}
-- Infosiga: {_numero(registros.get('infosiga', 0))} registros
-- SSP: {_numero(registros.get('ssp', 0))} linhas agregadas
-- Notícias: {_numero(registros.get('noticias', 0))} documentos
+- Municipalities ({area['quantidade']}): {municipios}
+- Years: {', '.join(map(str, metadados['anos']))}
+- Taxonomy topic: {metadados['topico']}
+- Infosiga: {_numero(registros.get('infosiga', 0))} records
+- SSP: {_numero(registros.get('ssp', 0))} aggregated rows
+- News: {_numero(registros.get('noticias', 0))} documents
 
-## Método
+## Method
 
-A região é convertida em municípios intersectados. O tópico é classificado na
-taxonomia do projeto e os mesmos filtros do notebook são aplicados às três
-fontes. O Gemini recebe um contexto agregado e pode consultar o recorte completo
-por ferramentas locais durante a conversa.
+The region is converted into intersecting municipalities. The topic is classified
+using the project taxonomy, which remains in Portuguese, and the notebook filters
+are applied to all three sources. Gemini receives an aggregated context and can
+query the complete filtered scope through local tools during the conversation.
 
-## Limitações
+## Limitations
 
 {chr(10).join(f'- {item}' for item in metadados['limitacoes'])}
 
-## Conversa
+## Conversation
 
 {chr(10).join(conversa)}
 """
@@ -142,12 +142,12 @@ def pacote_zip(
     destino = BytesIO()
     with ZipFile(destino, mode="w", compression=ZIP_DEFLATED) as arquivo:
         arquivo.writestr(
-            "manifesto.json",
+            "manifest.json",
             json.dumps(metadados, ensure_ascii=False, indent=2),
         )
-        arquivo.writestr("relatorio.md", relatorio)
+        arquivo.writestr("report.md", relatorio)
         for nome in ("infosiga", "ssp", "noticias"):
             frame = dados.get(nome, pd.DataFrame())
             csv = _csv_exportavel(frame).to_csv(index=False)
-            arquivo.writestr(f"dados/{nome}.csv", csv)
+            arquivo.writestr(f"data/{nome}.csv", csv)
     return destino.getvalue()
