@@ -14,6 +14,22 @@ Each response automatically follows the language in which the user wrote the
 question; data, field names, and taxonomic classifications remain in
 Portuguese.
 
+### Product walkthrough
+
+| Application overview | Quick prompt in English |
+|---|---|
+| ![Atlas SP application overview](docs/screenshots/01-application-overview.png) | ![English quick prompt](docs/screenshots/02-quick-prompt-in-english.png) |
+
+| Documented sources and limitations | Selected area and detected municipalities |
+|---|---|
+| ![Data sources and known limitations](docs/screenshots/03-data-sources-and-limitations.png) | ![Selected analysis area](docs/screenshots/04-selected-analysis-area.png) |
+
+<p align="center">
+  <img src="docs/screenshots/05-mobile-layout.png" alt="Atlas SP mobile layout" width="360">
+</p>
+
+<p align="center"><em>Responsive layout on a mobile device.</em></p>
+
 ### Setup
 
 Install the project dependencies:

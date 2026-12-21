@@ -13,6 +13,22 @@ os exemplos rápidos são exibidos em inglês. Cada resposta acompanha
 automaticamente o idioma em que o usuário escreveu a pergunta; os dados, campos
 e classificações taxonômicas permanecem em português.
 
+### Demonstração visual
+
+| Visão geral da aplicação | Exemplo rápido em inglês |
+|---|---|
+| ![Atlas SP application overview](docs/screenshots/01-application-overview.png) | ![English quick prompt](docs/screenshots/02-quick-prompt-in-english.png) |
+
+| Fontes e limitações documentadas | Área selecionada e municípios detectados |
+|---|---|
+| ![Data sources and known limitations](docs/screenshots/03-data-sources-and-limitations.png) | ![Selected analysis area](docs/screenshots/04-selected-analysis-area.png) |
+
+<p align="center">
+  <img src="docs/screenshots/05-mobile-layout.png" alt="Atlas SP mobile layout" width="360">
+</p>
+
+<p align="center"><em>Layout responsivo em dispositivo móvel.</em></p>
+
 ### Configuração
 
 Instale as dependências do projeto:
