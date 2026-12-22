@@ -11,11 +11,225 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import unicodedata
 
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 APP_CHILD_FLAG = "FTL_STREAMLIT_CHILD"
+
+
+# The model-facing tool contract is English. These mappings are the single
+# boundary where tool arguments become the Portuguese identifiers used by the
+# local filters and by the source data.
+_TOOL_ARGUMENT_KEYS = {
+    "source": "fonte",
+    "group_by": "agrupar_por",
+    "limit": "limite",
+    "mode": "modo",
+    "years": "anos",
+    "municipalities": "municipios",
+    "shifts": "turnos",
+    "weekdays": "dias",
+    "road_types": "tipos_via",
+    "severities": "gravidades",
+    "months": "meses",
+    "news_sources": "fontes_noticias",
+}
+
+_TOOL_VALUES_TO_INTERNAL = {
+    "fonte": {
+        "all": "todas",
+        "todas": "todas",
+        "auto": "auto",
+        "infosiga": "infosiga",
+        "ssp": "ssp",
+        "news": "noticias",
+        "noticias": "noticias",
+    },
+    "agrupar_por": {
+        "none": "nenhum",
+        "nenhum": "nenhum",
+        "year": "ano",
+        "ano": "ano",
+        "municipality": "municipio",
+        "municipio": "municipio",
+        "month": "mes",
+        "mes": "mes",
+        "shift": "turno",
+        "turno": "turno",
+        "weekday": "dia",
+        "day": "dia",
+        "dia": "dia",
+        "road_type": "tipo_via",
+        "tipo_via": "tipo_via",
+        "severity": "gravidade",
+        "gravidade": "gravidade",
+        "source": "fonte",
+        "fonte": "fonte",
+    },
+    "modo": {
+        "automatic": "automatico",
+        "automatico": "automatico",
+        "heatmap": "calor",
+        "heat": "calor",
+        "calor": "calor",
+        "points": "pontos",
+        "pontos": "pontos",
+        "municipalities": "municipios",
+        "municipios": "municipios",
+    },
+    "gravidades": {
+        "fatal": "fatal",
+        "serious": "grave",
+        "grave": "grave",
+        "minor": "leve",
+        "leve": "leve",
+        "uninjured": "ileso",
+        "ileso": "ileso",
+    },
+}
+
+_TOOL_CONFIG_KEYS_TO_ENGLISH = {
+    internal: external for external, internal in _TOOL_ARGUMENT_KEYS.items()
+}
+
+_TOOL_VALUES_TO_ENGLISH = {
+    "fonte": {
+        "todas": "all",
+        "auto": "auto",
+        "infosiga": "infosiga",
+        "ssp": "ssp",
+        "noticias": "news",
+    },
+    "agrupar_por": {
+        "nenhum": "none",
+        "ano": "year",
+        "municipio": "municipality",
+        "mes": "month",
+        "turno": "shift",
+        "dia": "weekday",
+        "tipo_via": "road_type",
+        "gravidade": "severity",
+        "fonte": "source",
+    },
+    "modo": {
+        "automatico": "automatic",
+        "calor": "heatmap",
+        "pontos": "points",
+        "municipios": "municipalities",
+    },
+    "gravidades": {
+        "fatal": "fatal",
+        "grave": "serious",
+        "leve": "minor",
+        "ileso": "uninjured",
+    },
+}
+
+_SOURCE_VALUE_LABELS_EN = {
+    "MADRUGADA": "Early morning",
+    "MANHA": "Morning",
+    "NOITE": "Night",
+    "TARDE": "Afternoon",
+    "NAO DISPONIVEL": "Not available",
+    "Domingo": "Sunday",
+    "Segunda-feira": "Monday",
+    "Terça-feira": "Tuesday",
+    "Quarta-feira": "Wednesday",
+    "Quinta-feira": "Thursday",
+    "Sexta-feira": "Friday",
+    "Sábado": "Saturday",
+    "ESTRADAS E RODOVIAS": "Roads and highways",
+    "VIAS URBANAS": "Urban roads",
+    "fatal": "Fatal",
+    "grave": "Serious",
+    "leve": "Minor",
+    "ileso": "Uninjured",
+}
+
+_EXPLICIT_MAP_REQUEST_TERMS = (
+    "mapa",
+    "mapeie",
+    "no mapa",
+    "visualiz",
+    "mapa de calor",
+    "pontos no mapa",
+    "filtre o mapa",
+    "filter the map",
+    "on the map",
+    "map",
+    "mapping",
+    "heatmap",
+    "plot",
+    "points on the map",
+)
+
+
+def source_value_label_english(value: object) -> str:
+    """Translate display labels without changing the underlying source value."""
+    text = str(value)
+    return _SOURCE_VALUE_LABELS_EN.get(text, text)
+
+
+def question_requests_map(question: str) -> bool:
+    """Expose the map tool only for an explicit visualization request."""
+    text = question.casefold()
+    return any(term in text for term in _EXPLICIT_MAP_REQUEST_TERMS)
+
+
+def tool_arguments_to_internal(arguments: dict[str, object]) -> dict[str, object]:
+    """Translate the English tool contract without touching source literals."""
+    internal_arguments: dict[str, object] = {}
+    internal_keys = set(_TOOL_ARGUMENT_KEYS.values())
+    for key, value in arguments.items():
+        internal_key = _TOOL_ARGUMENT_KEYS.get(key, key if key in internal_keys else "")
+        if not internal_key:
+            continue
+        value_mapping = _TOOL_VALUES_TO_INTERNAL.get(internal_key, {})
+
+        def translate(item: object) -> object:
+            if not isinstance(item, str):
+                return item
+            return value_mapping.get(item.casefold(), item)
+
+        if isinstance(value, list):
+            internal_arguments[internal_key] = [translate(item) for item in value]
+        else:
+            internal_arguments[internal_key] = translate(value)
+    return internal_arguments
+
+
+def tool_summary_to_english(summary: dict[str, object]) -> dict[str, object]:
+    """Expose app-generated metadata in English while preserving data values."""
+    translated: dict[str, object] = {}
+    for key, value in summary.items():
+        if key == "configuracao_aplicada" and isinstance(value, dict):
+            config: dict[str, object] = {}
+            for config_key, config_value in value.items():
+                english_key = _TOOL_CONFIG_KEYS_TO_ENGLISH.get(config_key, config_key)
+                value_mapping = _TOOL_VALUES_TO_ENGLISH.get(config_key, {})
+                if isinstance(config_value, list):
+                    config[english_key] = [
+                        value_mapping.get(str(item).casefold(), item)
+                        for item in config_value
+                    ]
+                elif isinstance(config_value, str):
+                    config[english_key] = value_mapping.get(
+                        config_value.casefold(), config_value
+                    )
+                else:
+                    config[english_key] = config_value
+            translated["applied_configuration"] = config
+        elif key == "infosiga_eventos":
+            translated["infosiga_events"] = value
+        elif key == "ssp_ocorrencias":
+            translated["ssp_occurrences"] = value
+        elif key == "noticias":
+            translated["news_items"] = value
+        else:
+            translated[key] = value
+    return translated
 
 
 def _launch_streamlit() -> int:
@@ -413,17 +627,19 @@ Taxonomy in Portuguese:
 
         contexto = {
             "infosiga": {
-                "eventos": len(infosiga),
-                "por_ano": contagens(datas_infosiga.dt.year.dropna().astype(int)),
-                "por_turno": contagens(infosiga.get("turno", pd.Series(dtype=str))),
-                "por_dia_semana": contagens(
+                "events": len(infosiga),
+                "by_year": contagens(datas_infosiga.dt.year.dropna().astype(int)),
+                "by_shift": contagens(infosiga.get("turno", pd.Series(dtype=str))),
+                "by_weekday": contagens(
                     infosiga.get("dia_da_semana", pd.Series(dtype=str))
                 ),
-                "por_tipo_via": contagens(infosiga.get("tipo_via", pd.Series(dtype=str))),
-                "por_tipo_sinistro": contagens(
+                "by_road_type": contagens(
+                    infosiga.get("tipo_via", pd.Series(dtype=str))
+                ),
+                "by_crash_type": contagens(
                     infosiga.get("tp_sinistro_primario", pd.Series(dtype=str))
                 ),
-                "gravidades": {
+                "severity": {
                     nome: int(
                         pd.to_numeric(
                             infosiga.get(f"qtd_gravidade_{nome}", pd.Series(dtype=float)),
@@ -434,21 +650,21 @@ Taxonomy in Portuguese:
                 },
             },
             "ssp": {
-                "linhas_agregadas": len(ssp),
-                "ocorrencias": int(quantidade_ssp.sum()),
-                "por_ano": {
+                "aggregated_rows": len(ssp),
+                "occurrences": int(quantidade_ssp.sum()),
+                "by_year": {
                     str(chave): int(valor)
                     for chave, valor in ssp_aux.groupby("ANO")["_quantidade"].sum().items()
                 }
                 if not ssp.empty
                 else {},
-                "por_mes": {
+                "by_month": {
                     str(chave): int(valor)
                     for chave, valor in ssp_aux.groupby("MES")["_quantidade"].sum().items()
                 }
                 if not ssp.empty
                 else {},
-                "por_municipio": {
+                "by_municipality": {
                     str(chave): int(valor)
                     for chave, valor in ssp_aux.groupby("MUNICIPIO")["_quantidade"]
                     .sum()
@@ -459,16 +675,16 @@ Taxonomy in Portuguese:
                 if not ssp.empty
                 else {},
             },
-            "noticias": {
+            "news": {
                 "total": len(noticias),
-                "por_ano": contagens(noticias.get("ano", pd.Series(dtype=int))),
-                "por_municipio": contagens(
+                "by_year": contagens(noticias.get("ano", pd.Series(dtype=int))),
+                "by_municipality": contagens(
                     noticias.get("municipios_sp_relacionados", pd.Series(dtype=str))
                 ),
-                "por_fonte": contagens(noticias.get("fonte", pd.Series(dtype=str))),
-                "mais_recentes": noticias_recentes,
+                "by_source": contagens(noticias.get("fonte", pd.Series(dtype=str))),
+                "most_recent": noticias_recentes,
             },
-            "registros_representativos": {
+            "representative_records": {
                 "infosiga": json.loads(
                     pd.DataFrame(infosiga.drop(columns="geometry", errors="ignore"))
                     .head(120)
@@ -477,7 +693,7 @@ Taxonomy in Portuguese:
                 "ssp": json.loads(
                     ssp.head(120).to_json(orient="records", force_ascii=False)
                 ),
-                "noticias": json.loads(
+                "news": json.loads(
                     noticias.sort_values("data_publicacao", ascending=False)
                     .head(20)
                     .to_json(orient="records", force_ascii=False)
@@ -485,10 +701,11 @@ Taxonomy in Portuguese:
                 if not noticias.empty
                 else [],
             },
-            "nota_de_cobertura": (
-                "Os totais e agrupamentos usam todos os registros filtrados. "
-                "Os registros listados são uma amostra; nas próximas perguntas, "
-                "use consultar_dados_filtrados para consultar os DataFrames completos."
+            "coverage_note": (
+                "Totals and groupings use every filtered record. Listed records are "
+                "only a sample; for follow-up questions, use query_filtered_data to "
+                "query the complete DataFrames. Source field names and values remain "
+                "in Portuguese."
             ),
         }
         return json.dumps(contexto, ensure_ascii=False, separators=(",", ":"))
@@ -510,11 +727,16 @@ Taxonomy in Portuguese:
             },
             "system_instruction": (
                 f"{instrucao_idioma_pergunta()} "
-                "Answer directly and use only the provided context. When the "
-                "consultar_dados_filtrados tool is available, use it to confirm counts, "
-                "groupings, or details before answering. When a map tool is available and "
-                "the user requests a visual change, use it. Never claim to have changed "
-                "the map without calling the tool."
+                "Answer directly and use only the provided context. All tool names, "
+                "argument keys, and operational enum values are in English. Values copied "
+                "from source data, such as municipality names, shifts, weekdays, road "
+                "types, news sources, field names, and taxonomy values, remain in "
+                "Portuguese and must be passed exactly as declared by the tool schema. "
+                "When query_filtered_data is available, use it to confirm counts, "
+                "groupings, or record details before answering. Use configure_map_view "
+                "only when the user explicitly requests a visual map change. Never claim "
+                "to have changed the map without successfully calling that tool. After a "
+                "tool result, explain the result to the user in English."
             ),
         }
         if previous_interaction_id:
@@ -523,9 +745,8 @@ Taxonomy in Portuguese:
             parametros["tools"] = ferramentas
             parametros["generation_config"]["tool_choice"] = "auto"
 
-        # INSERIR FUNÇÕES AQUI
-        # As funções abaixo alteram somente st.session_state.visualizacao_mapa.
-        # Os DataFrames originais permanecem preservados em st.session_state.dados_filtrados.
+        # Tool calls may change only st.session_state.visualizacao_mapa.
+        # The original DataFrames remain preserved in st.session_state.dados_filtrados.
 
         eventos = client.interactions.create(**parametros)
         estado: dict[str, Any] = {
@@ -597,52 +818,99 @@ Taxonomy in Portuguese:
         return gerar_tokens(), estado
 
     def ferramentas_agente(permitir_mapa: bool) -> list[dict[str, Any]]:
-        propriedades_filtros: dict[str, Any] = {
-            "anos": {"type": "array", "items": {"type": "integer"}},
-            "municipios": {"type": "array", "items": {"type": "string"}},
-            "turnos": {"type": "array", "items": {"type": "string"}},
-            "dias": {"type": "array", "items": {"type": "string"}},
-            "tipos_via": {"type": "array", "items": {"type": "string"}},
-            "gravidades": {
+        opcoes = opcoes_visualizacao(st.session_state.dados_filtrados)
+
+        def lista_fonte(valores: list[Any], descricao: str) -> dict[str, Any]:
+            items: dict[str, Any] = {"type": "string"}
+            if valores:
+                items["enum"] = valores
+            return {
                 "type": "array",
+                "description": descricao,
+                "items": items,
+            }
+
+        propriedades_filtros: dict[str, Any] = {
+            "years": {
+                "type": "array",
+                "description": "Years to include.",
                 "items": {
-                    "type": "string",
-                    "enum": ["fatal", "grave", "leve", "ileso"],
+                    "type": "integer",
+                    "enum": st.session_state.get("anos_selecionados", []),
                 },
             },
-            "meses": {"type": "array", "items": {"type": "integer"}},
-            "fontes_noticias": {"type": "array", "items": {"type": "string"}},
+            "municipalities": lista_fonte(
+                st.session_state.get("municipios_nomes", []),
+                "Municipality source values. Copy the declared Portuguese values exactly.",
+            ),
+            "shifts": lista_fonte(
+                opcoes["turnos"],
+                "Shift source values. Copy the declared Portuguese values exactly.",
+            ),
+            "weekdays": lista_fonte(
+                opcoes["dias"],
+                "Weekday source values. Copy the declared Portuguese values exactly.",
+            ),
+            "road_types": lista_fonte(
+                opcoes["tipos_via"],
+                "Road-type source values. Copy the declared Portuguese values exactly.",
+            ),
+            "severities": {
+                "type": "array",
+                "description": "English severity filters; they are mapped to source columns.",
+                "items": {
+                    "type": "string",
+                    "enum": ["fatal", "serious", "minor", "uninjured"],
+                },
+            },
+            "months": {
+                "type": "array",
+                "description": "Month numbers from 1 to 12.",
+                "items": {"type": "integer", "minimum": 1, "maximum": 12},
+            },
+            "news_sources": lista_fonte(
+                opcoes["fontes_noticias"],
+                "News-source values. Copy the declared source names exactly.",
+            ),
         }
         ferramentas: list[dict[str, Any]] = [
             {
                 "type": "function",
-                "name": "consultar_dados_filtrados",
+                "name": "query_filtered_data",
                 "description": (
                     "Queries the complete filtered DataFrames and returns exact counts, "
-                    "groupings, and records. Use it before answering about the data."
+                    "groupings, and records. Use it before answering factual questions "
+                    "about the data. This does not change the map."
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "fonte": {
+                        "source": {
                             "type": "string",
-                            "enum": ["todas", "infosiga", "ssp", "noticias"],
+                            "description": "Data source to query; defaults to all.",
+                            "enum": ["all", "infosiga", "ssp", "news"],
                         },
-                        "agrupar_por": {
+                        "group_by": {
                             "type": "string",
+                            "description": "Optional exact grouping.",
                             "enum": [
-                                "nenhum",
-                                "ano",
-                                "municipio",
-                                "mes",
-                                "turno",
-                                "dia",
-                                "tipo_via",
-                                "gravidade",
-                                "fonte",
+                                "none",
+                                "year",
+                                "municipality",
+                                "month",
+                                "shift",
+                                "weekday",
+                                "road_type",
+                                "severity",
+                                "source",
                             ],
                         },
-                        "limite": {"type": "integer", "minimum": 1, "maximum": 50},
+                        "limit": {
+                            "type": "integer",
+                            "description": "Maximum records or groups to return.",
+                            "minimum": 1,
+                            "maximum": 50,
+                        },
                         **propriedades_filtros,
                     },
                 },
@@ -651,99 +919,38 @@ Taxonomy in Portuguese:
         if permitir_mapa:
             ferramentas.append(
                 {
-                "type": "function",
-                "name": "configurar_visualizacao_mapa",
-                "description": (
-                    "Filters and changes only the map visualization while preserving the RAG data."
-                ),
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "fonte": {
-                            "type": "string",
-                            "enum": ["auto", "infosiga", "ssp", "noticias"],
+                    "type": "function",
+                    "name": "configure_map_view",
+                    "description": (
+                        "Changes only the map visualization and preserves the RAG data. "
+                        "Call it only when the user explicitly asks to change the map."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "source": {
+                                "type": "string",
+                                "enum": ["auto", "infosiga", "ssp", "news"],
+                            },
+                            "mode": {
+                                "type": "string",
+                                "enum": [
+                                    "automatic",
+                                    "heatmap",
+                                    "points",
+                                    "municipalities",
+                                ],
+                                "description": (
+                                    "Heatmaps and points require exact coordinates and can "
+                                    "only use Infosiga. SSP and news use municipalities."
+                                ),
+                            },
+                            **propriedades_filtros,
                         },
-                        "modo": {
-                            "type": "string",
-                            "enum": ["automatico", "calor", "pontos", "municipios"],
-                            "description": (
-                                "Heat maps and points require exact coordinates and can only "
-                                "be used with Infosiga. SSP and news use municipalities."
-                            ),
-                        },
-                        **propriedades_filtros,
                     },
-                },
                 }
             )
         return ferramentas
-
-    def demanda_visualizacao(pergunta: str) -> bool:
-        texto = pergunta.casefold()
-        termos = (
-            "mapa",
-            "mostre",
-            "exiba",
-            "visualiz",
-            "filtre",
-            "apenas",
-            "somente",
-            "calor",
-            "pontos",
-            "município",
-            "municipio",
-            "turno",
-            "noite",
-            "noturno",
-            "madrugada",
-            "fatal",
-            "grave",
-            "rodovia",
-            "via",
-            "segunda",
-            "terça",
-            "terca",
-            "quarta",
-            "quinta",
-            "sexta",
-            "sábado",
-            "sabado",
-            "domingo",
-            "infosiga",
-            "ssp",
-            "notícia",
-            "noticia",
-            "ocorreram",
-            "aconteceram",
-            "map",
-            "show",
-            "display",
-            "visualiz",
-            "filter",
-            "only",
-            "heat",
-            "points",
-            "municipality",
-            "municipalities",
-            "shift",
-            "night",
-            "dawn",
-            "highway",
-            "road",
-            "monday",
-            "tuesday",
-            "wednesday",
-            "thursday",
-            "friday",
-            "saturday",
-            "sunday",
-            "news",
-            "occurred",
-            "happened",
-        )
-        return any(termo in texto for termo in termos) or any(
-            str(ano) in texto for ano in (2023, 2024, 2025, 2026)
-        )
 
     def normalizar_argumentos_dados(argumentos: dict[str, Any]) -> dict[str, Any]:
         argumentos = dict(argumentos)
@@ -755,17 +962,26 @@ Taxonomy in Portuguese:
             "tipos_via": opcoes["tipos_via"],
             "fontes_noticias": opcoes["fontes_noticias"],
         }
+
+        def chave_texto(valor: Any) -> str:
+            texto = unicodedata.normalize("NFKD", str(valor).casefold())
+            return "".join(
+                caractere
+                for caractere in texto
+                if not unicodedata.combining(caractere)
+            )
+
         for chave, validos in validos_por_chave.items():
             if chave not in argumentos:
                 continue
-            mapa_validos = {str(valor).casefold(): valor for valor in validos}
+            mapa_validos = {chave_texto(valor): valor for valor in validos}
             valores = argumentos[chave]
             if not isinstance(valores, list):
                 valores = [valores]
             argumentos[chave] = [
-                mapa_validos[str(valor).casefold()]
+                mapa_validos[chave_texto(valor)]
                 for valor in valores
-                if str(valor).casefold() in mapa_validos
+                if chave_texto(valor) in mapa_validos
             ]
         return argumentos
 
@@ -793,14 +1009,24 @@ Taxonomy in Portuguese:
         if fonte not in {"todas", "infosiga", "ssp", "noticias"}:
             fonte = "todas"
         agrupar_por = str(argumentos.get("agrupar_por", "nenhum")).lower()
-        limite = max(1, min(int(argumentos.get("limite", 20) or 20), 50))
-        resultado: dict[str, Any] = resumo_visualizacao(
-            st.session_state.dados_filtrados,
-            config,
-            municipios,
+        try:
+            limite_solicitado = int(argumentos.get("limite", 20) or 20)
+        except (TypeError, ValueError):
+            limite_solicitado = 20
+        limite = max(1, min(limite_solicitado, 50))
+        resultado: dict[str, Any] = tool_summary_to_english(
+            resumo_visualizacao(
+                st.session_state.dados_filtrados,
+                config,
+                municipios,
+            )
         )
-        resultado["fonte_consultada"] = fonte
-        resultado["agrupar_por"] = agrupar_por
+        resultado["queried_source"] = _TOOL_VALUES_TO_ENGLISH["fonte"].get(
+            fonte, fonte
+        )
+        resultado["group_by"] = _TOOL_VALUES_TO_ENGLISH["agrupar_por"].get(
+            agrupar_por, agrupar_por
+        )
 
         def valores_contados(serie: pd.Series) -> dict[str, int]:
             contados = serie.dropna().astype(str).value_counts().head(limite)
@@ -842,9 +1068,9 @@ Taxonomy in Portuguese:
                 infosiga.drop(columns="geometry", errors="ignore")
             ).head(limite)
             resultado["infosiga"] = {
-                "total_exato": len(infosiga),
-                "agrupamento": agrupamento_infosiga,
-                "registros": json.loads(
+                "exact_total": len(infosiga),
+                "grouping": agrupamento_infosiga,
+                "records": json.loads(
                     amostra_infosiga.to_json(
                         orient="records", date_format="iso", force_ascii=False
                     )
@@ -868,10 +1094,10 @@ Taxonomy in Portuguese:
                     str(chave): int(valor) for chave, valor in agrupado.head(limite).items()
                 }
             resultado["ssp"] = {
-                "linhas": len(ssp),
-                "ocorrencias_exatas": int(quantidades.sum()),
-                "agrupamento": agrupamento_ssp,
-                "registros": json.loads(
+                "aggregated_rows": len(ssp),
+                "exact_occurrences": int(quantidades.sum()),
+                "grouping": agrupamento_ssp,
+                "records": json.loads(
                     ssp.head(limite).to_json(orient="records", force_ascii=False)
                 ),
             }
@@ -891,35 +1117,38 @@ Taxonomy in Portuguese:
             registros_noticias = json.loads(
                 noticias.head(limite).to_json(orient="records", force_ascii=False)
             )
-            resultado["noticias"] = {
-                "total_exato": len(noticias),
-                "agrupamento": agrupamento_noticias,
-                "registros": registros_noticias,
+            resultado["news"] = {
+                "exact_total": len(noticias),
+                "grouping": agrupamento_noticias,
+                "records": registros_noticias,
             }
         return resultado
 
     def executar_funcao_agente(nome: str, argumentos: dict[str, Any]) -> dict[str, Any]:
-        if nome == "consultar_dados_filtrados":
-            return consultar_dados_filtrados(argumentos)
-        if nome != "configurar_visualizacao_mapa":
-            return {"erro": f"Função desconhecida: {nome}"}
-        argumentos = normalizar_argumentos_dados(argumentos)
+        argumentos_internos = tool_arguments_to_internal(argumentos)
+        if nome in {"query_filtered_data", "consultar_dados_filtrados"}:
+            return consultar_dados_filtrados(argumentos_internos)
+        if nome not in {"configure_map_view", "configurar_visualizacao_mapa"}:
+            return {"error": f"Unknown function: {nome}"}
+        argumentos_internos = normalizar_argumentos_dados(argumentos_internos)
         atual = st.session_state.get("visualizacao_mapa") or configuracao_padrao(
             st.session_state.get("anos_selecionados", [])
         )
         nova = atualizar_configuracao(
             atual,
-            argumentos,
+            argumentos_internos,
             anos_validos=st.session_state.get("anos_selecionados", []),
             municipios_validos=st.session_state.get("municipios_nomes", []),
         )
         st.session_state.visualizacao_mapa = nova
         st.session_state.mapa_nonce += 1
         municipios = municipios_da_sessao()
-        return resumo_visualizacao(
-            st.session_state.dados_filtrados,
-            nova,
-            municipios,
+        return tool_summary_to_english(
+            resumo_visualizacao(
+                st.session_state.dados_filtrados,
+                nova,
+                municipios,
+            )
         )
 
     def responder_agente_stream(
@@ -964,21 +1193,26 @@ Taxonomy in Portuguese:
                 resultados = []
                 for chamada in estado["chamadas"]:
                     resultado = executar_funcao_agente(chamada["name"], chamada["arguments"])
-                    if chamada["name"] == "configurar_visualizacao_mapa":
+                    tem_erro = "error" in resultado
+                    if chamada["name"] in {
+                        "configure_map_view",
+                        "configurar_visualizacao_mapa",
+                    } and not tem_erro:
                         estado_final["mapa_alterado"] = True
-                    resultados.append(
-                        {
-                            "type": "function_result",
-                            "name": chamada["name"],
-                            "call_id": chamada["id"],
-                            "result": [
-                                {
-                                    "type": "text",
-                                    "text": json.dumps(resultado, ensure_ascii=False),
-                                }
-                            ],
-                        }
-                    )
+                    resultado_funcao: dict[str, Any] = {
+                        "type": "function_result",
+                        "name": chamada["name"],
+                        "call_id": chamada["id"],
+                        "result": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(resultado, ensure_ascii=False),
+                            }
+                        ],
+                    }
+                    if tem_erro:
+                        resultado_funcao["is_error"] = True
+                    resultados.append(resultado_funcao)
                 entrada_atual = resultados
                 previous_id = estado["interaction_id"]
             raise RuntimeError("The agent exceeded the function-call limit.")
@@ -1039,7 +1273,7 @@ Compact memory of previous questions:
             client,
             entrada,
             usar_ferramentas=True,
-            permitir_mapa=demanda_visualizacao(pergunta),
+            permitir_mapa=question_requests_map(pergunta),
         )
 
     def reiniciar() -> None:
@@ -1402,9 +1636,9 @@ Compact memory of previous questions:
                 )
                 contagens = st.session_state.contagens
                 metrica1, metrica2, metrica3 = st.columns(3)
-                metrica1.metric("Infosiga", f"{contagens['infosiga']:,}".replace(",", "."))
-                metrica2.metric("SSP", f"{contagens['ssp']:,}".replace(",", "."))
-                metrica3.metric(t("metric.news"), f"{contagens['noticias']:,}".replace(",", "."))
+                metrica1.metric("Infosiga", f"{contagens['infosiga']:,}")
+                metrica2.metric("SSP", f"{contagens['ssp']:,}")
+                metrica3.metric(t("metric.news"), f"{contagens['noticias']:,}")
 
                 uso = st.session_state.uso_tokens
                 texto_tokens = t(
@@ -1413,7 +1647,7 @@ Compact memory of previous questions:
                     input=f'{uso["entrada"]:,}',
                     output=f'{uso["saida"]:,}',
                     thought=f'{uso["raciocinio"]:,}',
-                ).replace(",", ".")
+                )
                 st.markdown(
                     f'<div class="token-counter">{texto_tokens}</div>',
                     unsafe_allow_html=True,
@@ -1523,6 +1757,7 @@ Compact memory of previous questions:
                         t("filters.shifts"),
                         opcoes["turnos"],
                         default=config_atual.get("turnos", []),
+                        format_func=source_value_label_english,
                         key=f"turnos_mapa_{revisao}",
                     )
                     st.caption(t("filters.advanced"))
@@ -1530,18 +1765,21 @@ Compact memory of previous questions:
                         t("filters.weekdays"),
                         opcoes["dias"],
                         default=config_atual.get("dias", []),
+                        format_func=source_value_label_english,
                         key=f"dias_mapa_{revisao}",
                     )
                     tipos_via_ui = st.multiselect(
                         t("filters.road_types"),
                         opcoes["tipos_via"],
                         default=config_atual.get("tipos_via", []),
+                        format_func=source_value_label_english,
                         key=f"tipos_via_mapa_{revisao}",
                     )
                     gravidades_ui = st.multiselect(
                         t("filters.severity"),
                         ["fatal", "grave", "leve", "ileso"],
                         default=config_atual.get("gravidades", []),
+                        format_func=source_value_label_english,
                         key=f"gravidades_mapa_{revisao}",
                     )
                     meses_ui = st.multiselect(
@@ -1610,7 +1848,6 @@ Compact memory of previous questions:
             with st.container(border=True):
                 st.markdown(f"#### {t('chat.first_question')}")
                 st.caption(t("chat.classifier_caption"))
-                st.caption(t("chat.language_caption"))
                 st.caption(t("chat.examples"))
                 exemplo1, exemplo2, exemplo3 = st.columns(3)
                 exemplos = (

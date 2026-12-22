@@ -127,10 +127,6 @@ _TEXTOS_PT = {
     "chat.section": "Chat",
     "chat.first_question": "Faça sua primeira pergunta",
     "chat.classifier_caption": "O Gemini classificará a pergunta e aplicará os filtros do notebook.",
-    "chat.language_caption": (
-        "A resposta acompanha o idioma de cada pergunta. Os dados e a taxonomia "
-        "permanecem em português."
-    ),
     "chat.examples": "Perguntas para uma demonstração rápida",
     "example.crashes.label": "Sinistros",
     "example.crashes.prompt": "Analise os acidentes de trânsito no período selecionado, destaque os padrões mais importantes e compare os anos.",
@@ -263,7 +259,6 @@ _TEXTOS_INTERFACE = {
         "chat.section": "Chat",
         "chat.first_question": "Ask your first question",
         "chat.classifier_caption": "Gemini will classify the question and apply the notebook filters.",
-        "chat.language_caption": "Each response follows the language of its question.",
         "chat.examples": "Questions for a quick demonstration",
         "example.crashes.label": "Crashes",
         "example.crashes.prompt": "Analyze traffic crashes in the selected period, highlight the most important patterns, and compare the years.",
@@ -391,7 +386,6 @@ _TEXTOS_INTERFACE = {
         "chat.section": "Chat",
         "chat.first_question": "Haga su primera pregunta",
         "chat.classifier_caption": "Gemini clasificará la pregunta y aplicará los filtros del notebook.",
-        "chat.language_caption": "La interfaz y la respuesta usan el idioma elegido; los datos y la taxonomía permanecen en portugués.",
         "chat.examples": "Preguntas para una demostración rápida",
         "example.crashes.label": "Siniestros",
         "example.crashes.prompt": "Analiza los siniestros de tránsito en el período seleccionado, destaca los patrones más importantes y compara los años.",
@@ -519,7 +513,6 @@ _TEXTOS_INTERFACE = {
         "chat.section": "Chat",
         "chat.first_question": "Posez votre première question",
         "chat.classifier_caption": "Gemini classera la question et appliquera les filtres du notebook.",
-        "chat.language_caption": "L’interface et la réponse utilisent la langue choisie ; les données et la taxonomie restent en portugais.",
         "chat.examples": "Questions pour une démonstration rapide",
         "example.crashes.label": "Accidents",
         "example.crashes.prompt": "Analysez les accidents de la circulation sur la période sélectionnée, mettez en évidence les tendances principales et comparez les années.",
@@ -556,11 +549,15 @@ def traduzir(chave: str, codigo: str, **valores: object) -> str:
 
 
 def instrucao_idioma_pergunta() -> str:
-    """Separa o idioma da resposta do idioma escolhido para a interface."""
+    """Fixa o inglês nas respostas sem traduzir os valores das fontes."""
     return (
-        "Write the conversational response in the predominant language of the most "
-        "recent question, delimited by <user_question>, regardless of the language "
-        "used by the interface, context, or previous messages. Keep field names, "
-        "categories, values, and taxonomic classifications from the data exactly in "
-        "Portuguese; do not translate them."
+        "Write every user-facing conversational response in English, regardless of "
+        "the language of the most recent question delimited by <user_question>, the "
+        "interface, context, previous messages, or tool results. If the current input "
+        "contains only tool results, continue responding in English. Translate relevant "
+        "Portuguese source content into English when summarizing it. Do not modify exact "
+        "source identifiers when quoting them or passing them to tools: keep field names, "
+        "categories, enum values, proper nouns, official source names, and taxonomic "
+        "classifications exactly as they appear in the Portuguese data. You may explain "
+        "those source literals in English while preserving their original spelling."
     )

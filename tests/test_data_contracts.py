@@ -5,7 +5,14 @@ import unittest
 
 import geopandas as gpd
 import pandas as pd
+from streamlit.testing.v1 import AppTest
 
+from main import (
+    question_requests_map,
+    source_value_label_english,
+    tool_arguments_to_internal,
+    tool_summary_to_english,
+)
 from rag_mapa.evidence import metadados_analise, pacote_zip, relatorio_markdown
 from rag_mapa.languages import (
     instrucao_idioma_pergunta,
@@ -24,12 +31,15 @@ DATA = ROOT / "data"
 
 
 class DataContractTests(unittest.TestCase):
-    def test_response_language_instruction_preserves_portuguese_data(self) -> None:
+    def test_response_language_is_fixed_to_english_and_preserves_source_data(self) -> None:
         instrucao = instrucao_idioma_pergunta()
-        self.assertIn("predominant language of the most recent question", instrucao)
+        self.assertIn("every user-facing conversational response in English", instrucao)
+        self.assertIn("regardless of the language of the most recent question", instrucao)
         self.assertIn("<user_question>", instrucao)
+        self.assertIn("tool results", instrucao)
         self.assertIn("taxonomic classifications", instrucao)
-        self.assertIn("do not translate", instrucao)
+        self.assertIn("Do not modify exact source identifiers", instrucao)
+        self.assertIn("explain those source literals in English", instrucao)
 
     def test_interface_is_fixed_in_english(self) -> None:
         self.assertEqual(traduzir("chat.first_question", "en"), "Ask your first question")
@@ -42,6 +52,106 @@ class DataContractTests(unittest.TestCase):
         topico = "ROUBO - OUTROS"
         texto = traduzir("progress.topic", "en", topic=topico)
         self.assertIn(topico, texto)
+
+    def test_english_tool_contract_maps_to_portuguese_internal_identifiers(self) -> None:
+        argumentos = tool_arguments_to_internal(
+            {
+                "source": "news",
+                "group_by": "municipality",
+                "mode": "heatmap",
+                "severities": ["serious", "minor"],
+                "weekdays": ["Terça-feira"],
+                "municipalities": ["São Paulo"],
+            }
+        )
+        self.assertEqual(argumentos["fonte"], "noticias")
+        self.assertEqual(argumentos["agrupar_por"], "municipio")
+        self.assertEqual(argumentos["modo"], "calor")
+        self.assertEqual(argumentos["gravidades"], ["grave", "leve"])
+        self.assertEqual(argumentos["dias"], ["Terça-feira"])
+        self.assertEqual(argumentos["municipios"], ["São Paulo"])
+
+        configuracao = atualizar_configuracao(
+            {},
+            tool_arguments_to_internal(
+                {
+                    "source": "infosiga",
+                    "mode": "heatmap",
+                    "years": [2026],
+                    "severities": ["serious"],
+                }
+            ),
+            anos_validos=[2026],
+            municipios_validos=["São Paulo"],
+        )
+        self.assertEqual(configuracao["fonte"], "infosiga")
+        self.assertEqual(configuracao["modo"], "calor")
+        self.assertEqual(configuracao["gravidades"], ["grave"])
+
+    def test_tool_summary_is_english_but_source_values_are_preserved(self) -> None:
+        resumo = tool_summary_to_english(
+            {
+                "configuracao_aplicada": {
+                    "fonte": "noticias",
+                    "modo": "municipios",
+                    "municipios": ["São Paulo"],
+                    "dias": ["Terça-feira"],
+                    "gravidades": ["grave"],
+                },
+                "infosiga_eventos": 3,
+                "ssp_ocorrencias": 4,
+                "noticias": 5,
+            }
+        )
+        self.assertEqual(resumo["applied_configuration"]["source"], "news")
+        self.assertEqual(
+            resumo["applied_configuration"]["mode"], "municipalities"
+        )
+        self.assertEqual(
+            resumo["applied_configuration"]["municipalities"], ["São Paulo"]
+        )
+        self.assertEqual(
+            resumo["applied_configuration"]["weekdays"], ["Terça-feira"]
+        )
+        self.assertEqual(
+            resumo["applied_configuration"]["severities"], ["serious"]
+        )
+        self.assertEqual(resumo["news_items"], 5)
+
+    def test_portuguese_source_values_only_change_at_the_display_layer(self) -> None:
+        self.assertEqual(source_value_label_english("Terça-feira"), "Tuesday")
+        self.assertEqual(source_value_label_english("grave"), "Serious")
+        self.assertEqual(source_value_label_english("São Paulo"), "São Paulo")
+
+    def test_map_tool_requires_an_explicit_visual_request(self) -> None:
+        self.assertFalse(
+            question_requests_map(
+                "How many fatal crashes occurred on Tuesday in São Paulo?"
+            )
+        )
+        self.assertTrue(
+            question_requests_map("Show fatal crashes as points on the map.")
+        )
+
+    def test_model_facing_tool_names_are_english(self) -> None:
+        source = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn('"name": "query_filtered_data"', source)
+        self.assertIn('"name": "configure_map_view"', source)
+        self.assertNotIn('"name": "consultar_dados_filtrados"', source)
+        self.assertNotIn('"name": "configurar_visualizacao_mapa"', source)
+
+    def test_streamlit_initial_view_renders_in_english(self) -> None:
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=30).run()
+        self.assertFalse(app.exception)
+        captions = {item.value for item in app.caption}
+        self.assertIn(
+            "Gemini will classify the question and apply the notebook filters.",
+            captions,
+        )
+        self.assertNotIn("chat.language_caption", captions)
+        self.assertFalse(
+            any("data and taxonomy remain in Portuguese" in item for item in captions)
+        )
 
     def test_required_files_exist(self) -> None:
         for nome in (
@@ -89,7 +199,7 @@ class DataContractTests(unittest.TestCase):
             municipios=["São Paulo"],
             anos=[2026],
             topico="TESTE",
-            contagens={"infosiga": 1, "ssp": 0, "noticias": 0},
+            contagens={"infosiga": 1234, "ssp": 0, "noticias": 0},
             uso_tokens={"total": 10},
             pergunta_inicial="Pergunta de teste",
         )
@@ -107,6 +217,7 @@ class DataContractTests(unittest.TestCase):
         pacote = pacote_zip(dados, metadados, relatorio)
         self.assertTrue(pacote.startswith(b"PK"))
         self.assertIn("São Paulo", relatorio)
+        self.assertIn("1,234 records", relatorio)
 
     def test_aggregated_sources_reject_exact_position_modes(self) -> None:
         for fonte in ("ssp", "noticias"):

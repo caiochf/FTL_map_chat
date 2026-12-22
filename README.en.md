@@ -10,9 +10,8 @@ upper-right section displays the parameters; and the lower-right section
 contains the chat. You can draw one region at a time, select one or more years
 between 2023 and 2026 and continue the conversation with Gemini using the same
 area of interest. The interface and quick examples are displayed in English.
-Each response automatically follows the language in which the user wrote the
-question; data, field names, and taxonomic classifications remain in
-Portuguese.
+RAG responses are also always generated in English; data, field names, and
+taxonomic classifications remain in Portuguese.
 
 ### Product walkthrough
 
@@ -23,6 +22,10 @@ Portuguese.
 | Documented sources and limitations | Selected area and detected municipalities |
 |---|---|
 | ![Data sources and known limitations](docs/screenshots/03-data-sources-and-limitations.png) | ![Selected analysis area](docs/screenshots/04-selected-analysis-area.png) |
+
+| Comparative analysis in chat | Map updated through a chat command |
+|---|---|
+| ![Comparative traffic-crash analysis in the Atlas SP chat](docs/screenshots/06-chat-analysis.png) | ![Atlas SP map filtered through a command sent in chat](docs/screenshots/07-chat-map-update.png) |
 
 <p align="center">
   <img src="docs/screenshots/05-mobile-layout.png" alt="Atlas SP mobile layout" width="360">

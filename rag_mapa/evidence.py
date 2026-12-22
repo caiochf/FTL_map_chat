@@ -54,7 +54,7 @@ LIMITACOES = (
 
 
 def _numero(valor: int) -> str:
-    return f"{int(valor):,}".replace(",", ".")
+    return f"{int(valor):,}"
 
 
 def metadados_analise(

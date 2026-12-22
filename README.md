@@ -9,9 +9,9 @@ A primeira versão executável do fluxo descrito em `Notebook.ipynb` está em
 direita exibe os parâmetros; e a parte inferior direita contém o chat. É
 possível desenhar uma única região por vez, selecionar um ou mais anos entre
 2023 e 2026 e continuar a conversa com o Gemini no mesmo recorte. A interface e
-os exemplos rápidos são exibidos em inglês. Cada resposta acompanha
-automaticamente o idioma em que o usuário escreveu a pergunta; os dados, campos
-e classificações taxonômicas permanecem em português.
+os exemplos rápidos são exibidos em inglês. As respostas do RAG também são
+sempre geradas em inglês; os dados, campos e classificações taxonômicas
+permanecem em português.
 
 ### Demonstração visual
 
@@ -22,6 +22,10 @@ e classificações taxonômicas permanecem em português.
 | Fontes e limitações documentadas | Área selecionada e municípios detectados |
 |---|---|
 | ![Data sources and known limitations](docs/screenshots/03-data-sources-and-limitations.png) | ![Selected analysis area](docs/screenshots/04-selected-analysis-area.png) |
+
+| Análise comparativa no chat | Mapa atualizado por comando no chat |
+|---|---|
+| ![Análise comparativa de sinistros no chat do Atlas SP](docs/screenshots/06-chat-analysis.png) | ![Mapa do Atlas SP filtrado por um comando enviado no chat](docs/screenshots/07-chat-map-update.png) |
 
 <p align="center">
   <img src="docs/screenshots/05-mobile-layout.png" alt="Atlas SP mobile layout" width="360">
